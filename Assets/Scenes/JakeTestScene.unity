@@ -176,11 +176,11 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MeshGenerator
   worldSeed: 1555438278
-  randomiseSeed: 0
+  randomiseSeed: 1
   noiseScale: 0.05
   heightMultiplier: 30
-  worldX: 250
-  worldZ: 250
+  worldX: 100
+  worldZ: 100
   canyonFloorHalfWidth: 5
   canyonWallWidth: 5
   extraWidth: 10
@@ -192,6 +192,15 @@ MonoBehaviour:
   rockColor: {r: 0.35, g: 0.35, b: 0.33, a: 1}
   rockSlopeStart: 30
   rockSlopeEnd: 60
+  lakeCount: 2
+  longGrassCount: 5
+  lakeRadius: 12
+  longGrassRadius: 15
+  waterColor: {r: 0.1, g: 0.4, b: 0.8, a: 1}
+  longGrassColor: {r: 0.08, g: 0.25, b: 0.08, a: 1}
+  grassCost: 1
+  longGrassCost: 3
+  waterCost: 5
   showWalkableArea: 1
 --- !u!23 &19428103
 MeshRenderer:
