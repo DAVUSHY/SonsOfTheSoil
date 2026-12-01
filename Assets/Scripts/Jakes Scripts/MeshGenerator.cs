@@ -1,6 +1,7 @@
+using System.Collections.Generic;
+using UnityEditor.Experimental.GraphView;
 using UnityEngine;
 using UnityEngine.Rendering;
-using System.Collections.Generic;
 
 [RequireComponent(typeof(MeshFilter))]
 public class MeshGenerator : MonoBehaviour
@@ -61,6 +62,26 @@ public class MeshGenerator : MonoBehaviour
 
     public bool isGenerated { get; private set; }
 
+    [Header("Terrain Features")]
+    public int lakeCount = 2;
+    public int longGrassCount = 5;
+
+    public float lakeRadius = 12f;
+    public float longGrassRadius = 15f;
+
+    [Header("Feature Colours")]
+    public Color waterColor = new Color(0.1f, 0.4f, 0.8f);
+    public Color longGrassColor = new Color(0.08f, 0.25f, 0.08f);
+
+    [Header("Movement Costs")]
+    [Min(1f)] public float grassCost = 1f;
+    [Min(1f)] public float longGrassCost = 3f;
+    [Min(1f)] public float waterCost = 5f;
+
+    private TerrainNode[,] terrainNodes;
+
+    public TerrainNode[,] TerrainNodes => terrainNodes;
+
     private CanyonPathGenerator canyonGenerator;
 
     
@@ -103,6 +124,8 @@ public class MeshGenerator : MonoBehaviour
 
         GenerateMesh();
         UpdateMesh();
+        GenerateTerrainNodes();
+        GenerateTerrainFeatures();
         GenerateTerrainColors();
         GenerateWalkableGizmos();
 
@@ -415,6 +438,17 @@ public class MeshGenerator : MonoBehaviour
                     rockColor,
                     blend
                 );
+
+                switch (terrainNodes[x, z].terrainType)
+                {
+                    case TerrainType.Water:
+                        colors[index] = waterColor;
+                        break;
+
+                    case TerrainType.LongGrass:
+                        colors[index] = longGrassColor;
+                        break;
+                }
             }
         }
 
@@ -429,15 +463,139 @@ public class MeshGenerator : MonoBehaviour
         {
             for (int x = 0; x <= worldX; x += 5)
             {
-                if (IsWalkable(x, z))
+                if (!terrainNodes[x, z].isWalkable)
+                    continue;
+
+                int index = z * (worldX + 1) + x;
+
+                walkableGizmoPos.Add(vertices[index]);
+            }
+        }
+    }
+
+    private void GenerateTerrainNodes()
+    {
+        terrainNodes = new TerrainNode[worldX + 1, worldZ + 1];
+
+        for (int z = 0; z <= worldZ; z++)
+        {
+            for (int x = 0; x <= worldX; x++)
+            {
+                int index = z * (worldX + 1) + x;
+
+                bool walkable = IsWalkable(x, z);
+
+                terrainNodes[x, z] = new TerrainNode
                 {
-                    walkableGizmoPos.Add(
-                        new Vector3(x, vertices[z * (worldX + 1) + x].y, z)
-                    );
+                    x = x,
+                    z = z,
+
+                    worldPosition = transform.TransformPoint(
+                        vertices[index]
+                    ),
+
+                    isWalkable = walkable
+                };
+
+                if (walkable)
+                {
+                    terrainNodes[x, z].terrainType = TerrainType.Grass;
+                    terrainNodes[x, z].movementCost = grassCost;
+                }
+                else
+                {
+                    terrainNodes[x, z].terrainType = TerrainType.Rock;
+                    terrainNodes[x, z].movementCost = float.PositiveInfinity;
                 }
             }
         }
     }
+
+    private void GenerateTerrainFeature(
+    TerrainType type,
+    float radius,
+    float movementCost,
+    System.Random random)
+    {
+        int centreX = 0;
+        int centreZ = 0;
+
+        bool found = false;
+
+        // Find a suitable walkable position.
+        for (int attempt = 0; attempt < 500; attempt++)
+        {
+            centreX = random.Next(0, worldX + 1);
+            centreZ = random.Next(0, worldZ + 1);
+
+            TerrainNode node = terrainNodes[centreX, centreZ];
+
+            if (node.isWalkable &&
+                node.terrainType == TerrainType.Grass)
+            {
+                found = true;
+                break;
+            }
+        }
+
+        if (!found)
+            return;
+
+        int range = Mathf.CeilToInt(radius);
+
+        for (int z = centreZ - range; z <= centreZ + range; z++)
+        {
+            for (int x = centreX - range; x <= centreX + range; x++)
+            {
+                // Check map boundaries.
+                if (x < 0 || x > worldX ||
+                    z < 0 || z > worldZ)
+                    continue;
+
+                // Only modify normal walkable grass.
+                if (!terrainNodes[x, z].isWalkable ||
+                    terrainNodes[x, z].terrainType != TerrainType.Grass)
+                    continue;
+
+                float distance = Vector2.Distance(
+                    new Vector2(x, z),
+                    new Vector2(centreX, centreZ)
+                );
+
+                if (distance > radius)
+                    continue;
+
+                terrainNodes[x, z].terrainType = type;
+                terrainNodes[x, z].movementCost = movementCost;
+            }
+        }
+    }
+
+    private void GenerateTerrainFeatures()
+    {
+        System.Random random = new System.Random(worldSeed + 2);
+
+        for (int i = 0; i < lakeCount; i++)
+        {
+            GenerateTerrainFeature(
+                TerrainType.Water,
+                lakeRadius,
+                waterCost,
+                random
+            );
+        }
+
+        for (int i = 0; i < longGrassCount; i++)
+        {
+            GenerateTerrainFeature(
+                TerrainType.LongGrass,
+                longGrassRadius,
+                longGrassCost,
+                random
+            );
+        }
+    }
+
 }
 
 
