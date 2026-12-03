@@ -1,0 +1,60 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3dfbabe624e7e3740a12671e4af41402, type: 3}
+  m_Name: FlockSettings
+  m_EditorClassIdentifier: Assembly-CSharp::FlockSettings
+  perception:
+    neighbourRadius: 5
+    viewAngleDeg: 180
+    mode: 0
+    k: 7
+  weights:
+    separation: 3
+    separationRadius: 2
+    alignment: 1.5
+    cohesion: 0.67
+    flockPull: 0.1
+    flee: 3
+    obstacle: 6
+    containment: 4
+    lookAheadDistance: 2
+    containmentLookAhead: 1
+  graze:
+    maxSpeed: 0.3
+    maxForce: 1
+    alignmentScale: 0.2
+    cohesionScale: 0.5
+    wanderStrength: 1
+    wanderRate: 5
+  walk:
+    maxSpeed: 2.5
+    maxForce: 2
+    alignmentScale: 0.7
+    cohesionScale: 1
+    wanderStrength: 1
+    wanderRate: 1
+  run:
+    maxSpeed: 4
+    maxForce: 6
+    alignmentScale: 1.5
+    cohesionScale: 1.2
+    wanderStrength: 1
+    wanderRate: 1
+  copying:
+    baseRunChancePerSec: 0.002
+    extraPerRunningNeighbour: 0.08
+  timing:
+    minTimeInState: 1
+    grazeToWalkChancePerSec: 0.25
+    walkToGrazeChancePerSec: 0.25
+    rejoinDistance: 4
+  speedJitterPercent: 10

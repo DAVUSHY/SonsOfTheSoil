@@ -14,11 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BoidSettings
   neighbourRadius: 3
   separationRadius: 1
-  viewAngleDeg: 180
-  maxSpeed: 5
-  minSpeed: 2
+  viewAngleDeg: 270
+  maxSpeed: 6.88
+  minSpeed: 2.94
   maxForce: 4
-  separationWeight: 2.63
+  separationWeight: 3.48
   alignmentWeight: 1
   cohesionWeight: 1
   boundsWeight: 2
