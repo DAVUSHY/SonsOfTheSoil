@@ -5,6 +5,7 @@ using UnityEngine.Rendering;
 
 // Builds the terrain mesh, carves the canyon, and prepares a grid for pathfinding.
 [RequireComponent(typeof(MeshFilter))]
+[RequireComponent(typeof(MeshCollider))]
 public class MeshGenerator : MonoBehaviour
 {
 
@@ -156,6 +157,10 @@ public class MeshGenerator : MonoBehaviour
         // Build geometry before checking slopes. Place features before assigning colours.
         GenerateMesh();
         UpdateMesh();
+
+        MeshCollider meshCollider = GetComponent<MeshCollider>();
+        meshCollider.sharedMesh = mesh;
+
         GenerateTerrainNodes();
         GenerateTerrainFeatures();
         GenerateTerrainColors();
@@ -574,6 +579,7 @@ public class MeshGenerator : MonoBehaviour
                 }
             }
         }
+        Debug.Log($"[MESH GENERATOR] Number of terrain nodes: {terrainNodes.Length}");
     }
 
     // Tries to place a circular feature on walkable grass.
