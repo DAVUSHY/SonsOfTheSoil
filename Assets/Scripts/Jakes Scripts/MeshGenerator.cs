@@ -123,6 +123,8 @@ public class MeshGenerator : MonoBehaviour
     // Stores local positions for the walkability preview.
     private List<Vector3> walkableGizmoPos = new List<Vector3>();
 
+    private MeshCollider meshCollider;
+
     // Unity calls this at startup to generate the terrain and its navigation data.
     private void Start()
     {
@@ -136,6 +138,8 @@ public class MeshGenerator : MonoBehaviour
         noiseOffsetZ = random.Next(-100000, 100000);
 
         canyonGenerator = GetComponent<CanyonPathGenerator>();
+
+        meshCollider = GetComponent<MeshCollider>();
 
         // Use the same map dimensions and seed for the canyon path and the mesh.
         canyonGenerator.worldX = worldX;
@@ -241,6 +245,9 @@ public class MeshGenerator : MonoBehaviour
         // Rebuild normals for lighting and bounds for visibility checks.
         mesh.RecalculateNormals();
         mesh.RecalculateBounds();
+
+        meshCollider.sharedMesh = null;
+        meshCollider.sharedMesh = mesh;
     }
 
     // Finds the nearest horizontal distance to the main path or any branch.
