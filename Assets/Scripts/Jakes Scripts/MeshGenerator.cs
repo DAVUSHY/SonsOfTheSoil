@@ -3,98 +3,127 @@ using UnityEditor.Experimental.GraphView;
 using UnityEngine;
 using UnityEngine.Rendering;
 
+// Builds the terrain mesh, carves the canyon, and prepares a grid for pathfinding.
 [RequireComponent(typeof(MeshFilter))]
 public class MeshGenerator : MonoBehaviour
 {
 
     [Header("Generation Settings")]
+    // Seed used to reproduce the same terrain with the same settings.
     public int worldSeed = 12345;
+    // Choose a new seed at startup if enabled.
     public bool randomiseSeed = true;
 
     [Header("Terrain Settings")]
 
+    // Controls how quickly hills vary over distance. Smaller values give broader hills.
     [Min(0.001f)]
     public float noiseScale = 0.05f;
 
+    // Scales the height of the hills before carving the canyon.
     [Min(0f)]
     public float heightMultiplier = 20f;
-    
+
+    // Number of terrain cells along X. The vertex grid includes one extra column.
     [Min(1)]
     public int worldX = 1;
 
+    // Number of terrain cells along Z. The vertex grid includes one extra row.
     [Min(1)]
     public int worldZ = 1;
 
     [Header("Canyon Settings")]
+    // Base distance from the canyon centre to either edge of the floor.
     [Min(0f)]
     public float canyonFloorHalfWidth = 5f;
 
+    // Distance over which the wall blends into the surrounding hills.
     [Min(0.01f)]
     public float canyonWallWidth = 15f;
 
     [Header("Wider Canyon Areas")]
 
+    // Maximum extra width added to each side of the canyon floor.
     [Min(0f)]
     public float extraWidth = 10f;
 
+    // Distance along Z between the centres of consecutive wider areas.
     [Min(0.1f)]
     public float areaSpacing = 30f;
 
+    // Distance from a wider area's centre where its widening fades to zero.
     [Min(0.1f)]
     public float areaLength = 15f;
 
+    // Local Y height of the canyon floor.
     public float canyonFloorHeight = -5f;
 
     [Header("Navigation Settings")]
 
+    // Steepest slope allowed for a walkable vertex, in degrees.
     [Range(0f, 90f)]
     public float maxWalkableSlope = 30f;
 
     [Header("Terrain Appearance")]
+    // Base vertex colours for gentle ground and steep rock.
     public Color grassColor = new Color(0.25f, 0.45f, 0.18f);
     public Color rockColor = new Color(0.35f, 0.35f, 0.33f);
 
+    // Slope where the base colour starts blending from grass towards rock.
     [Range(0f, 90f)]
     public float rockSlopeStart = 30f;
 
+    // Slope where the base colour becomes fully rock-coloured.
     [Range(0f, 90f)]
     public float rockSlopeEnd = 60f;
 
+    // Other scripts can check this before using the completed terrain grid.
     public bool isGenerated { get; private set; }
 
     [Header("Terrain Features")]
+    // Number of lake and long-grass patches to attempt to place.
     public int lakeCount = 2;
     public int longGrassCount = 5;
 
+    // Radius of each feature type in grid units.
     public float lakeRadius = 12f;
     public float longGrassRadius = 15f;
 
     [Header("Feature Colours")]
+    // Vertex colours for water and long-grass patches.
     public Color waterColor = new Color(0.1f, 0.4f, 0.8f);
     public Color longGrassColor = new Color(0.08f, 0.25f, 0.08f);
 
     [Header("Movement Costs")]
+    // Cost of entering each terrain type when pathfinding scores a route.
     [Min(1f)] public float grassCost = 1f;
     [Min(1f)] public float longGrassCost = 3f;
     [Min(1f)] public float waterCost = 5f;
 
+    // Stores one navigation node per vertex, indexed by X and Z.
     private TerrainNode[,] terrainNodes;
 
+    // Exposes the generated grid to other scripts once isGenerated is true.
     public TerrainNode[,] TerrainNodes => terrainNodes;
 
+    // Supplies the main canyon path and its branches.
     private CanyonPathGenerator canyonGenerator;
 
-    
 
+
+    // The Unity mesh, its triangle corner indices, and its local-space vertex positions.
     private Mesh mesh;
     private int[] triangles;
     private Vector3[] vertices;
 
+    // Seeded offsets select which part of the Perlin noise pattern to sample.
     private float noiseOffsetX;
     private float noiseOffsetZ;
 
+    // Stores local positions for the walkability preview.
     private List<Vector3> walkableGizmoPos = new List<Vector3>();
 
+    // Unity calls this at startup to generate the terrain and its navigation data.
     private void Start()
     {
 
@@ -108,12 +137,14 @@ public class MeshGenerator : MonoBehaviour
 
         canyonGenerator = GetComponent<CanyonPathGenerator>();
 
+        // Use the same map dimensions and seed for the canyon path and the mesh.
         canyonGenerator.worldX = worldX;
         canyonGenerator.worldZ = worldZ;
 
         canyonGenerator.seed = worldSeed;
         canyonGenerator.GeneratePath();
 
+        // Use 32-bit indices so large grids can reference more than 65,535 vertices.
         mesh = new Mesh
         {
             name = "Generated Mesh",
@@ -122,6 +153,7 @@ public class MeshGenerator : MonoBehaviour
 
         GetComponent<MeshFilter>().mesh = mesh;
 
+        // Build geometry before checking slopes. Place features before assigning colours.
         GenerateMesh();
         UpdateMesh();
         GenerateTerrainNodes();
@@ -132,10 +164,12 @@ public class MeshGenerator : MonoBehaviour
         isGenerated = true;
     }
 
+    // Builds the grid of vertices and joins them with triangles.
     private void GenerateMesh()
     {
         int verticesPerRow = worldX + 1;
 
+        // Each cell has two triangles, with three vertex indices per triangle.
         triangles = new int[worldX * worldZ * 6];
         vertices = new Vector3[(worldX + 1) * (worldZ + 1)];
 
@@ -146,6 +180,7 @@ public class MeshGenerator : MonoBehaviour
         {
             for (int x = 0; x <= worldX; x++)
             {
+                // Perlin noise gives nearby vertices similar base heights, forming hills.
                 float noise = Mathf.PerlinNoise(
                     (x + noiseOffsetX) * noiseScale,
                     (z + noiseOffsetZ) * noiseScale
@@ -175,6 +210,7 @@ public class MeshGenerator : MonoBehaviour
         {
             for (int x = 0; x < worldX; x++)
             {
+                // Convert the grid row and column into an index in the flat vertex array.
                 int bottomLeft = z * verticesPerRow + x;
                 int bottomRight = bottomLeft + 1;
                 int topLeft = bottomLeft + verticesPerRow;
@@ -193,6 +229,7 @@ public class MeshGenerator : MonoBehaviour
         }
     }
 
+    // Copies the geometry into the Unity mesh used by the MeshFilter.
     private void UpdateMesh()
     {
         mesh.Clear();
@@ -201,10 +238,12 @@ public class MeshGenerator : MonoBehaviour
         mesh.vertices = vertices;
         mesh.triangles = triangles;
 
+        // Rebuild normals for lighting and bounds for visibility checks.
         mesh.RecalculateNormals();
         mesh.RecalculateBounds();
     }
 
+    // Finds the nearest horizontal distance to the main path or any branch.
     private float DistanceToCanyon(Vector2 point)
     {
         float minDistance = DistanceToPath(
@@ -222,6 +261,7 @@ public class MeshGenerator : MonoBehaviour
         return minDistance;
     }
 
+    // Blends hill height towards the canyon floor based on distance from the path.
     private float CalculateCanyonHeight(
     float x,
     float z,
@@ -231,12 +271,14 @@ public class MeshGenerator : MonoBehaviour
 
         float floorHalfWidth = GetCanyonHalfWidth(z);
 
+        // Map the distance from 0 at the floor edge to 1 at the outer wall edge.
         float t = Mathf.InverseLerp(
             floorHalfWidth,
             floorHalfWidth + canyonWallWidth,
             distance
         );
 
+        // Keep the floor flat and fade its influence smoothly across the wall.
         float influence = 1f - Mathf.SmoothStep(0f, 1f, t);
 
         return Mathf.Lerp(
@@ -246,8 +288,10 @@ public class MeshGenerator : MonoBehaviour
         );
     }
 
+    // Calculates the floor's half-width at this Z coordinate.
     private float GetCanyonHalfWidth(float z)
     {
+        // Use the remainder to repeat the widening pattern every areaSpacing units.
         float cycle = z % areaSpacing;
 
         float distanceFromCentre = Mathf.Abs(
@@ -258,11 +302,13 @@ public class MeshGenerator : MonoBehaviour
             1f - distanceFromCentre / areaLength
         );
 
+        // Smooth the widening so the canyon changes width gradually.
         float expansion = Mathf.SmoothStep(0f, 1f, t);
 
         return canyonFloorHalfWidth + extraWidth * expansion;
     }
 
+    // Returns the steepest angle to an adjacent vertex along X or Z, in degrees.
     private float GetSlope(int x, int z)
     {
         int verticesPerRow = worldX + 1;
@@ -287,6 +333,7 @@ public class MeshGenerator : MonoBehaviour
             int neighbourX = x + direction.x;
             int neighbourZ = z + direction.y;
 
+            // Skip neighbours outside the grid, which can occur at its edges.
             if (neighbourX < 0 || neighbourX > worldX ||
                 neighbourZ < 0 || neighbourZ > worldZ)
             {
@@ -307,6 +354,7 @@ public class MeshGenerator : MonoBehaviour
                 neighbour.y - current.y
             );
 
+            // Convert the vertical rise and horizontal run to an angle in degrees.
             float slope = Mathf.Atan2(
                 heightDifference,
                 horizontalDistance
@@ -318,8 +366,10 @@ public class MeshGenerator : MonoBehaviour
         return maxSlope;
     }
 
+    // Checks that a grid point is on the canyon floor and within the slope limit.
     public bool IsWalkable(int x, int z)
     {
+        // Reject the check if the grid is missing or the coordinates are outside it.
         if (vertices == null ||
             x < 0 || x > worldX ||
             z < 0 || z > worldZ)
@@ -343,8 +393,10 @@ public class MeshGenerator : MonoBehaviour
     }
 
     [Header("Debug Settings")]
+    // Toggle the green walkability markers in Unity's gizmo view.
     public bool showWalkableArea = false;
 
+    // Draws the cached markers after converting local positions to world space.
     private void OnDrawGizmos()
     {
         if (!showWalkableArea || walkableGizmoPos == null)
@@ -361,10 +413,12 @@ public class MeshGenerator : MonoBehaviour
         }
     }
 
+    // Finds the shortest distance to the segments between path points.
     private float DistanceToPath(
     Vector2 point,
     IReadOnlyList<Vector3> path)
     {
+        // Compare squared distances so the square root is only needed at the end.
         float minDistanceSquared = float.MaxValue;
 
         for (int i = 0; i < path.Count - 1; i++)
@@ -376,10 +430,12 @@ public class MeshGenerator : MonoBehaviour
 
             float lengthSquared = ab.sqrMagnitude;
 
+            // Skip nearly identical endpoints to avoid dividing by a near-zero length.
             if (lengthSquared < 0.0001f)
                 continue;
 
             // Skip segments that cannot beat our current distance.
+            // Use the rectangle around the segment to estimate its closest possible distance.
             float minX = Mathf.Min(a.x, b.x);
             float maxX = Mathf.Max(a.x, b.x);
             float minY = Mathf.Min(a.y, b.y);
@@ -398,6 +454,7 @@ public class MeshGenerator : MonoBehaviour
             if (dx * dx + dy * dy >= minDistanceSquared)
                 continue;
 
+            // Project onto the segment and clamp the result between its endpoints.
             float t = Mathf.Clamp01(
                 Vector2.Dot(point - a, ab) / lengthSquared
             );
@@ -415,6 +472,7 @@ public class MeshGenerator : MonoBehaviour
         return Mathf.Sqrt(minDistanceSquared);
     }
 
+    // Colours vertices by slope, then applies water and long-grass colours.
     private void GenerateTerrainColors()
     {
         Color[] colors = new Color[vertices.Length];
@@ -427,6 +485,7 @@ public class MeshGenerator : MonoBehaviour
 
                 float slope = GetSlope(x, z);
 
+                // Convert the slope to a blend between the grass and rock colours.
                 float blend = Mathf.InverseLerp(
                     rockSlopeStart,
                     rockSlopeEnd,
@@ -455,6 +514,7 @@ public class MeshGenerator : MonoBehaviour
         mesh.colors = colors;
     }
 
+    // Caches walkable samples every five grid steps along X and Z.
     private void GenerateWalkableGizmos()
     {
         walkableGizmoPos.Clear();
@@ -463,6 +523,7 @@ public class MeshGenerator : MonoBehaviour
         {
             for (int x = 0; x <= worldX; x += 5)
             {
+                // Reuse the walkability already stored on the node.
                 if (!terrainNodes[x, z].isWalkable)
                     continue;
 
@@ -473,6 +534,7 @@ public class MeshGenerator : MonoBehaviour
         }
     }
 
+    // Creates a pathfinding node for each vertex with an initial terrain type and cost.
     private void GenerateTerrainNodes()
     {
         terrainNodes = new TerrainNode[worldX + 1, worldZ + 1];
@@ -483,6 +545,7 @@ public class MeshGenerator : MonoBehaviour
             {
                 int index = z * (worldX + 1) + x;
 
+                // Calculate walkability here so other scripts can read the stored result.
                 bool walkable = IsWalkable(x, z);
 
                 terrainNodes[x, z] = new TerrainNode
@@ -490,6 +553,7 @@ public class MeshGenerator : MonoBehaviour
                     x = x,
                     z = z,
 
+                    // Convert the local mesh vertex into a position in the Unity scene.
                     worldPosition = transform.TransformPoint(
                         vertices[index]
                     ),
@@ -505,12 +569,14 @@ public class MeshGenerator : MonoBehaviour
                 else
                 {
                     terrainNodes[x, z].terrainType = TerrainType.Rock;
+                    // Give blocked rock an infinite movement cost.
                     terrainNodes[x, z].movementCost = float.PositiveInfinity;
                 }
             }
         }
     }
 
+    // Tries to place a circular feature on walkable grass.
     private void GenerateTerrainFeature(
     TerrainType type,
     float radius,
@@ -538,9 +604,11 @@ public class MeshGenerator : MonoBehaviour
             }
         }
 
+        // Skip the patch if no suitable centre was found within the attempt limit.
         if (!found)
             return;
 
+        // Scan a square that covers the circle, then use distance to trim the corners.
         int range = Mathf.CeilToInt(radius);
 
         for (int z = centreZ - range; z <= centreZ + range; z++)
@@ -565,12 +633,14 @@ public class MeshGenerator : MonoBehaviour
                 if (distance > radius)
                     continue;
 
+                // Change the terrain type and cost while keeping the node walkable.
                 terrainNodes[x, z].terrainType = type;
                 terrainNodes[x, z].movementCost = movementCost;
             }
         }
     }
 
+    // Places lakes before long grass with a repeatable feature-specific seed.
     private void GenerateTerrainFeatures()
     {
         System.Random random = new System.Random(worldSeed + 2);
@@ -597,5 +667,3 @@ public class MeshGenerator : MonoBehaviour
     }
 
 }
-
-
