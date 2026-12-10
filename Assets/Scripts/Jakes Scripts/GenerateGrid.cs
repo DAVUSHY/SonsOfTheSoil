@@ -6,6 +6,9 @@ using UnityEngine;
 public class GenerateGrid : MonoBehaviour
 {
 
+    [SerializeField]
+    private MeshGenerator meshGenerator;
+
     public GameObject blockGameObject;
 
     public GameObject objToSpawn;
