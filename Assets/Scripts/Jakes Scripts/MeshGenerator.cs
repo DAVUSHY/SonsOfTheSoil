@@ -67,7 +67,10 @@ public class MeshGenerator : MonoBehaviour
     [Header("Terrain Appearance")]
     // Base vertex colours for gentle ground and steep rock.
     public Color grassColor = new Color(0.25f, 0.45f, 0.18f);
+
     public Color rockColor = new Color(0.35f, 0.35f, 0.33f);
+
+    public Color lakeBedColor = new Color(0.35f, 0.32f, 0.22f);
 
     // Slope where the base colour starts blending from grass towards rock.
     [Range(0f, 90f)]
@@ -76,6 +79,12 @@ public class MeshGenerator : MonoBehaviour
     // Slope where the base colour becomes fully rock-coloured.
     [Range(0f, 90f)]
     public float rockSlopeEnd = 60f;
+
+    public Material waterMaterial;
+
+    public float lakeDepth = 0.5f;
+
+    public float waterSurfaceOffset = 0.1f;
 
     // Other scripts can check this before using the completed terrain grid.
     public bool isGenerated { get; private set; }
@@ -159,13 +168,18 @@ public class MeshGenerator : MonoBehaviour
 
         // Build geometry before checking slopes. Place features before assigning colours.
         GenerateMesh();
-        UpdateMesh();
         GenerateTerrainNodes();
         GenerateTerrainFeatures();
+        GenerateLakeBeds();
+        UpdateMesh();
         GenerateTerrainColors();
+        GenerateWaterSurface();
+        GetComponent<EnvironmentGenerator>().GenerateVegetation();
         GenerateWalkableGizmos();
 
         isGenerated = true;
+
+        
     }
 
     // Builds the grid of vertices and joins them with triangles.
@@ -507,12 +521,11 @@ public class MeshGenerator : MonoBehaviour
 
                 switch (terrainNodes[x, z].terrainType)
                 {
-                    case TerrainType.Water:
-                        colors[index] = waterColor;
-                        break;
-
                     case TerrainType.LongGrass:
                         colors[index] = longGrassColor;
+                        break;
+                    case TerrainType.Water:
+                        colors[index] = waterColor;
                         break;
                 }
             }
@@ -645,6 +658,148 @@ public class MeshGenerator : MonoBehaviour
                 terrainNodes[x, z].movementCost = movementCost;
             }
         }
+    }
+
+    private void GenerateLakeBeds()
+    {
+        for (int z = 0; z <= worldZ; z++)
+        {
+            for (int x = 0; x <= worldX; x++)
+            {
+                // Only modify water nodes.
+                if (terrainNodes[x, z].terrainType != TerrainType.Water)
+                    continue;
+
+                int index = z * (worldX + 1) + x;
+
+                // Lower the terrain vertex.
+                vertices[index].y -= lakeDepth;
+
+                // Update the stored world position of the node.
+                terrainNodes[x, z].worldPosition =
+                    transform.TransformPoint(vertices[index]);
+            }
+        }
+    }
+
+    private void GenerateWaterSurface()
+    {
+        List<Vector3> waterVertices = new List<Vector3>();
+        List<int> waterTriangles = new List<int>();
+
+        float waterHeight = canyonFloorHeight - waterSurfaceOffset;
+
+        for (int z = 0; z < worldZ; z++)
+        {
+            for (int x = 0; x < worldX; x++)
+            {
+                // Create the four corners of the square.
+                Vector3 a = new Vector3(x, waterHeight, z);
+                Vector3 b = new Vector3(x, waterHeight, z + 1);
+                Vector3 c = new Vector3(x + 1, waterHeight, z + 1);
+                Vector3 d = new Vector3(x + 1, waterHeight, z);
+
+                // Check which corners contain water.
+                bool waterA = IsWater(x, z);
+                bool waterB = IsWater(x, z + 1);
+                bool waterC = IsWater(x + 1, z + 1);
+                bool waterD = IsWater(x + 1, z);
+
+                // Generate the two triangles of the square.
+                GeneratePartialWaterTriangle(
+                    a, b, c, waterA, waterB, waterC,
+                    waterVertices, waterTriangles
+                );
+
+                GeneratePartialWaterTriangle(
+                    a, c, d, waterA, waterC, waterD,
+                    waterVertices, waterTriangles
+                );
+            }
+        }
+
+        // Create the water mesh.
+        Mesh waterMesh = new Mesh();
+
+        waterMesh.indexFormat =
+            UnityEngine.Rendering.IndexFormat.UInt32;
+
+        waterMesh.vertices = waterVertices.ToArray();
+        waterMesh.triangles = waterTriangles.ToArray();
+
+        waterMesh.RecalculateNormals();
+        waterMesh.RecalculateBounds();
+
+        // Create a GameObject for the water.
+        GameObject water = new GameObject("WaterSurface");
+
+        water.transform.SetParent(transform, false);
+
+        MeshFilter waterFilter = water.AddComponent<MeshFilter>();
+        MeshRenderer waterRenderer = water.AddComponent<MeshRenderer>();
+
+        // Assign the mesh and material.
+        waterFilter.sharedMesh = waterMesh;
+        waterRenderer.sharedMaterial = waterMaterial;
+    }
+
+    private void AddWaterTriangle(
+    Vector3 a, Vector3 b, Vector3 c,
+    List<Vector3> waterVertices,
+    List<int> waterTriangles)
+    {
+        int index = waterVertices.Count;
+
+        waterVertices.Add(a);
+        waterVertices.Add(b);
+        waterVertices.Add(c);
+
+        waterTriangles.Add(index);
+        waterTriangles.Add(index + 1);
+        waterTriangles.Add(index + 2);
+    }
+
+    private void GeneratePartialWaterTriangle(
+    Vector3 a, Vector3 b, Vector3 c,
+    bool waterA, bool waterB, bool waterC,
+    List<Vector3> waterVertices,
+    List<int> waterTriangles)
+    {
+        List<Vector3> points = new List<Vector3>();
+
+        // Add the first corner if it contains water.
+        if (waterA)
+            points.Add(a);
+
+        // Add a midpoint if the terrain type changes.
+        if (waterA != waterB)
+            points.Add((a + b) / 2f);
+
+        if (waterB)
+            points.Add(b);
+
+        if (waterB != waterC)
+            points.Add((b + c) / 2f);
+
+        if (waterC)
+            points.Add(c);
+
+        if (waterC != waterA)
+            points.Add((c + a) / 2f);
+
+        // Generate triangles from the collected points.
+        for (int i = 1; i < points.Count - 1; i++)
+        {
+            AddWaterTriangle(
+                points[0], points[i], points[i + 1],
+                waterVertices, waterTriangles
+            );
+        }
+    }
+
+    private bool IsWater(int x, int z)
+    {
+        return terrainNodes[x, z].terrainType == TerrainType.Water;
     }
 
     // Places lakes before long grass with a repeatable feature-specific seed.

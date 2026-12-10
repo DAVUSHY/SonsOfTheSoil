@@ -131,6 +131,7 @@ GameObject:
   - component: {fileID: 19428100}
   - component: {fileID: 19428102}
   - component: {fileID: 19428104}
+  - component: {fileID: 19428107}
   - component: {fileID: 19428105}
   - component: {fileID: 19428103}
   - component: {fileID: 19428106}
@@ -191,13 +192,17 @@ MonoBehaviour:
   maxWalkableSlope: 30
   grassColor: {r: 0.25, g: 0.45, b: 0.18, a: 1}
   rockColor: {r: 0.35, g: 0.35, b: 0.33, a: 1}
+  lakeBedColor: {r: 0.35, g: 0.32, b: 0.22, a: 1}
   rockSlopeStart: 30
   rockSlopeEnd: 60
+  waterMaterial: {fileID: 2100000, guid: f5cf451894a2bd641811f05f5990048a, type: 2}
+  lakeDepth: 0.5
+  waterSurfaceOffset: 0.1
   lakeCount: 2
   longGrassCount: 5
   lakeRadius: 12
   longGrassRadius: 15
-  waterColor: {r: 0.1, g: 0.4, b: 0.8, a: 1}
+  waterColor: {r: 0.07164471, g: 0.22634207, b: 0.4339623, a: 1}
   longGrassColor: {r: 0.08, g: 0.25, b: 0.08, a: 1}
   grassCost: 1
   longGrassCost: 3
@@ -310,6 +315,44 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: 0}
+--- !u!114 &19428107
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 19428098}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 19d9de72019d3584abcd96469e585288, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnvironmentGenerator
+  treePrefabs:
+  - {fileID: 9154215057541871321, guid: 2554008d6447a2540b44e55f0c0b576e, type: 3}
+  - {fileID: 2636820298107493410, guid: a2bd798ea40c7e341aa61ad124d95342, type: 3}
+  - {fileID: 4032642331417584291, guid: e133dac167ef59c40b7678ba58107c6a, type: 3}
+  treeSpawnChance: 0.02
+  minTreeScale: 0.8
+  maxTreeScale: 1.2
+  grassPrefabs:
+  - {fileID: 8123141273917358956, guid: 13dd10d6717971d4ea9125d158299b1e, type: 3}
+  - {fileID: 2954823824624447290, guid: 194e9111af0c33840a49d573f2b26952, type: 3}
+  - {fileID: 4400482160171448048, guid: 18bb023d75a113f4cb8d1452371f5c0e, type: 3}
+  - {fileID: 7570405467501425085, guid: 0ab22827d0f3f0b40a97e9430d684283, type: 3}
+  - {fileID: 7749838506462483410, guid: d354c41a99993964baca0254487708d1, type: 3}
+  longGrassPrefabs:
+  - {fileID: 1439904337943108576, guid: ef62619642b0df743b22dd5120c6ac4d, type: 3}
+  - {fileID: 2304540294968618315, guid: b8217b9c1183a5144b666d1dd63980c4, type: 3}
+  grassSpawnChance: 0.15
+  longGrassSpawnChance: 0.834
+  minGrassScale: 0.8
+  maxGrassScale: 1.2
+  rockPrefabs:
+  - {fileID: 4577034113271871886, guid: 24457fdf8e66c3c49b7599931e0fdcb2, type: 3}
+  - {fileID: 4500668923149335752, guid: a524090786e7ba545bd5ce3d24c9a3fb, type: 3}
+  rockSpawnChance: 0.03
+  minRockScale: 0.2
+  maxRockScale: 0.7
 --- !u!1 &330585543
 GameObject:
   m_ObjectHideFlags: 0
