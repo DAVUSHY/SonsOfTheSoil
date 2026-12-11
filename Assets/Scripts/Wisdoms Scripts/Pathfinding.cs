@@ -25,6 +25,31 @@ public class Pathfinding : MonoBehaviour
         meshGenerator = GetComponent<MeshGenerator>();
     }
 
+    private GameObject? clickMarker;
+    private GameObject? closestNodeMarker;
+
+    private void ShowMarker(
+        ref GameObject? marker,
+        string markerName,
+        Vector3 position,
+        Color colour,
+        float size)
+    {
+        if (marker == null)
+        {
+            marker = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            marker.name = markerName;
+
+            Collider markerCollider = marker.GetComponent<Collider>();
+            if (markerCollider != null)
+                Destroy(markerCollider);
+        }
+
+        marker.transform.position = position;
+        marker.transform.localScale = Vector3.one * size;
+        marker.GetComponent<Renderer>().material.color = colour;
+    }
+
     private void Start()
     {
     }
@@ -40,7 +65,7 @@ public class Pathfinding : MonoBehaviour
             if (Physics.Raycast(ray, out RaycastHit hit))
             {
                 Vector3 worldPosition = hit.point;
-                TerrainNode? closestNode = FindClosestNode(worldPosition);
+                TerrainNode? closestNode = FindClosestNode(hit.point);
                 Debug.Log($"Closest Node: {closestNode?.worldPosition}");
             }
             else
