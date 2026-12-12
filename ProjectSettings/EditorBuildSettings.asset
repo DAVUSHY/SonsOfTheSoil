@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/Scenes/MainMenu.unity
+    guid: 93265f8ea0a69304d89eb8dcd6f89955
+  - enabled: 1
     path: Assets/Scenes/JackTestScene.unity
     guid: 99c9720ab356a0642a771bea13969a05
   m_configObjects:
