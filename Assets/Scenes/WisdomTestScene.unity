@@ -134,6 +134,7 @@ GameObject:
   - component: {fileID: 20426891}
   - component: {fileID: 20426890}
   - component: {fileID: 20426896}
+  - component: {fileID: 20426897}
   m_Layer: 0
   m_Name: WorldGenerator
   m_TagString: Untagged
@@ -253,8 +254,12 @@ MonoBehaviour:
   maxWalkableSlope: 30
   grassColor: {r: 0.25, g: 0.45, b: 0.18, a: 1}
   rockColor: {r: 0.35, g: 0.35, b: 0.33, a: 1}
+  lakeBedColor: {r: 0.35, g: 0.32, b: 0.22, a: 1}
   rockSlopeStart: 30
   rockSlopeEnd: 60
+  waterMaterial: {fileID: 0}
+  lakeDepth: 0.5
+  waterSurfaceOffset: 0.1
   lakeCount: 2
   longGrassCount: 5
   lakeRadius: 12
@@ -310,6 +315,32 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: 0}
+--- !u!114 &20426897
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 20426888}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 19d9de72019d3584abcd96469e585288, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnvironmentGenerator
+  treePrefabs: []
+  treeSpawnChance: 0.02
+  minTreeScale: 0.8
+  maxTreeScale: 1.2
+  grassPrefabs: []
+  longGrassPrefabs: []
+  grassSpawnChance: 0.15
+  longGrassSpawnChance: 0.5
+  minGrassScale: 0.8
+  maxGrassScale: 1.2
+  rockPrefabs: []
+  rockSpawnChance: 0.03
+  minRockScale: 0.2
+  maxRockScale: 0.7
 --- !u!1001 &25276580
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -817,14 +848,11 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1794336561}
-  - component: {fileID: 1794336560}
-  - component: {fileID: 1794336559}
   - component: {fileID: 1794336558}
   - component: {fileID: 1794336557}
   - component: {fileID: 1794336556}
   - component: {fileID: 1794336555}
   - component: {fileID: 1794336562}
-  - component: {fileID: 1794336563}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -961,53 +989,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Pathfinding
   meshGenerator: {fileID: 20426893}
   AI_Dog: {fileID: 0}
---- !u!114 &1794336559
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1794336554}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 6937cb051c6b3db46817cbfd31688c0c, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::MeshGenerator
-  worldSeed: 12345
-  randomiseSeed: 1
-  noiseScale: 0.05
-  heightMultiplier: 20
-  worldX: 1
-  worldZ: 1
-  canyonFloorHalfWidth: 5
-  canyonWallWidth: 15
-  extraWidth: 10
-  areaSpacing: 30
-  areaLength: 15
-  canyonFloorHeight: -5
-  maxWalkableSlope: 30
-  grassColor: {r: 0.25, g: 0.45, b: 0.18, a: 1}
-  rockColor: {r: 0.35, g: 0.35, b: 0.33, a: 1}
-  rockSlopeStart: 30
-  rockSlopeEnd: 60
-  lakeCount: 2
-  longGrassCount: 5
-  lakeRadius: 12
-  longGrassRadius: 15
-  waterColor: {r: 0.1, g: 0.4, b: 0.8, a: 1}
-  longGrassColor: {r: 0.08, g: 0.25, b: 0.08, a: 1}
-  grassCost: 1
-  longGrassCost: 3
-  waterCost: 5
-  showWalkableArea: 0
---- !u!33 &1794336560
-MeshFilter:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1794336554}
-  m_Mesh: {fileID: 0}
 --- !u!4 &1794336561
 Transform:
   m_ObjectHideFlags: 0
@@ -1048,28 +1029,6 @@ MonoBehaviour:
   branchWindingAmount: 0.2
   reconnectionChance: 0.4
   branchEdgeMargin: 20
---- !u!64 &1794336563
-MeshCollider:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1794336554}
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_IsTrigger: 0
-  m_ProvidesContacts: 0
-  m_Enabled: 1
-  serializedVersion: 5
-  m_Convex: 0
-  m_CookingOptions: 30
-  m_Mesh: {fileID: 0}
 --- !u!1 &2112788861
 GameObject:
   m_ObjectHideFlags: 0
