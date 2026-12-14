@@ -1,20 +1,17 @@
 #nullable enable
 using System.Collections;
 using System.Collections.Generic;
-using Unity.VisualScripting;
-using UnityEditor.Experimental.GraphView;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.UIElements;
 
-public class Pathfinding : MonoBehaviour
+public class Pathfinder : MonoBehaviour
 {
-    // Inspector references and runtime state
+    // Scene references and inspector settings
     [SerializeField]
     private MeshGenerator? meshGenerator = null;
 
     [SerializeField]
-    private Transform? AI_Dog = null;
+    private UnityEngine.Transform? AI_Dog = null;
 
     [SerializeField]
     private Camera? raycastCamera = null;
@@ -22,23 +19,35 @@ public class Pathfinding : MonoBehaviour
     [SerializeField, Min(0.01f)]
     private float terrainNodeMarkerSize = 0.25f;
 
+    [SerializeField]
+    private bool visualizePathSearch;
+
     [SerializeField, Min(0.1f)]
     private float dogMoveSpeed = 4f;
 
+    // Cached terrain data and runtime objects
     private TerrainNode[,]? nodes = null;
     private GameObject? terrainNodeMarkers;
     private GameObject? clickMarker;
     private MeshCollider? terrainCollider;
     private Mesh? terrainNodeCubeMesh;
     private Material? terrainNodeBaseMaterial;
+    private DogController? dogController;
+    private Coroutine? pathSearchRoutine;
+    private bool hasPlacedInitialDog;
+
+    // Search state is used to colour explored, pending, and final-path nodes.
+    private readonly HashSet<int> searchFrontierNodeKeys = new HashSet<int>();
+    private readonly HashSet<int> searchedNodeKeys = new HashSet<int>();
+    private readonly HashSet<int> searchPathNodeKeys = new HashSet<int>();
+    private List<TerrainNode>? pathSearchResult;
+
+    // Marker resources are tracked so old meshes and materials can be released on refresh.
     private readonly List<GameObject> walkableMarkerGroups = new List<GameObject>();
     private readonly List<Mesh> walkableMarkerMeshes = new List<Mesh>();
     private readonly List<Material> walkableMarkerMaterials = new List<Material>();
-    private bool hasPlacedInitialDog;
-    private bool hasInitialisedDogVisual;
-    private Coroutine? dogMovementRoutine;
 
-    // Initial setup
+    // Setup and input
     private void Awake()
     {
         if (meshGenerator == null)
@@ -61,8 +70,7 @@ public class Pathfinding : MonoBehaviour
             Debug.LogError("[PATHFINDER] The assigned terrain MeshGenerator needs a MeshCollider for terrain clicks.", meshGenerator);
     }
 
-    // Read terrain clicks and send the dog toward the selected walkable node.
-    // Click handling
+    // Turn a terrain click into a destination node and request a route for the dog.
     private void Update()
     {
         UpdateTerrainNodeMarkers();
@@ -124,7 +132,7 @@ public class Pathfinding : MonoBehaviour
         marker.transform.localScale = Vector3.one * size;
     }
 
-    // Terrain node lookup
+    // Cache the generated terrain grid before running node lookups or a search.
     private bool GetListOfTerrainNodes()
     {
         if (meshGenerator == null)
@@ -149,7 +157,8 @@ public class Pathfinding : MonoBehaviour
         Debug.Log("[PATHFINDER] Number of terrain nodes: " + nodes.Length);
         return true;
     }
-    
+
+    // Return the nearest node, optionally ignoring blocked terrain.
     private TerrainNode? FindClosestNode(Vector3 position, bool walkableOnly = false)
     {
         TerrainNode? closestNode = null;
@@ -177,7 +186,7 @@ public class Pathfinding : MonoBehaviour
         return closestNode;
     }
 
-    // Runtime terrain node markers
+    // Create the shared marker mesh and refresh node highlights when the terrain is ready.
     private void UpdateTerrainNodeMarkers()
     {
         if (meshGenerator == null || !meshGenerator.isGenerated)
@@ -257,13 +266,14 @@ public class Pathfinding : MonoBehaviour
         markerRenderer.receiveShadows = false;
     }
 
-    // Dog placement, movement, and fallback visual
+    // Dog setup and movement requests
     private void InitialiseDogStartPoint()
     {
         if (hasPlacedInitialDog || nodes == null)
             return;
 
-        CreateDogVisual();
+        EnsureDogController();
+
         TerrainNode centreNode = nodes[nodes.GetLength(0) / 2, nodes.GetLength(1) / 2];
         TerrainNode? startingNode = FindClosestNode(centreNode.worldPosition, walkableOnly: true);
         if (!startingNode.HasValue)
@@ -276,121 +286,195 @@ public class Pathfinding : MonoBehaviour
         hasPlacedInitialDog = true;
     }
 
+    // Reuse the assigned dog or create one, then ensure it has its movement component.
+    private void EnsureDogController()
+    {
+        if (AI_Dog == null)
+            AI_Dog = new GameObject("AI_Dog").transform;
+
+        dogController = AI_Dog.GetComponent<DogController>();
+        if (dogController == null)
+            dogController = AI_Dog.gameObject.AddComponent<DogController>();
+
+        dogController.Initialise(dogMoveSpeed);
+        dogController.NodeReached -= OnDogNodeReached;
+        dogController.NodeReached += OnDogNodeReached;
+    }
+
+    // Find a route to the destination and hand it to DogController to follow.
     private void MoveDogToNode(TerrainNode destinationNode, bool instant = false)
     {
-        CreateDogVisual();
-        if (AI_Dog == null)
-            return;
+        EnsureDogController();
 
-        if (dogMovementRoutine != null)
+        if (pathSearchRoutine != null)
         {
-            StopCoroutine(dogMovementRoutine);
-            dogMovementRoutine = null;
+            StopCoroutine(pathSearchRoutine);
+            pathSearchRoutine = null;
         }
+        dogController!.StopFollowingPath();
 
         if (instant)
         {
-            AI_Dog.position = destinationNode.worldPosition;
+            dogController.PlaceAt(destinationNode.worldPosition);
             RefreshWalkableNodeMarkers(GetNeighbours(destinationNode, walkableOnly: true));
             return;
         }
 
-        dogMovementRoutine = StartCoroutine(MoveDogAlongNodes(destinationNode));
-    }
-
-    // Advance through the walkable grid one neighbouring node at a time.
-    private IEnumerator MoveDogAlongNodes(TerrainNode destinationNode)
-    {
-        if (AI_Dog == null)
-            yield break;
-
-        TerrainNode? currentNode = FindClosestNode(AI_Dog.position, walkableOnly: true);
-        if (!currentNode.HasValue)
+        TerrainNode? startNode = FindClosestNode(dogController.transform.position, walkableOnly: true);
+        if (!startNode.HasValue)
         {
             Debug.LogWarning("[PATHFINDER] Could not find a walkable node to start dog movement.", this);
-            dogMovementRoutine = null;
+            return;
+        }
+
+        pathSearchRoutine = StartCoroutine(SearchAndMoveDog(startNode.Value, destinationNode));
+    }
+
+    // Wait for the search to finish, then give the resulting route to the dog.
+    private IEnumerator SearchAndMoveDog(TerrainNode startNode, TerrainNode destinationNode)
+    {
+        pathSearchResult = null;
+        yield return PathSearch(startNode, destinationNode);
+
+        if (pathSearchResult == null || pathSearchResult.Count == 0)
+        {
+            Debug.LogWarning(
+                $"[PATHFINDER] No walkable path is available from ({startNode.x}, {startNode.z}) to ({destinationNode.x}, {destinationNode.z}).",
+                this);
+            pathSearchRoutine = null;
             yield break;
         }
 
-        while (currentNode.Value.x != destinationNode.x || currentNode.Value.z != destinationNode.z)
-        {
-            TerrainNode current = currentNode.Value;
-            float currentDistance = (destinationNode.worldPosition - current.worldPosition).sqrMagnitude;
-            TerrainNode? nextNode = null;
-            float closestDistance = currentDistance;
+        dogController!.FollowPath(pathSearchResult);
+        pathSearchRoutine = null;
+    }
 
-            foreach (TerrainNode neighbour in GetNeighbours(current, walkableOnly: true))
+    // Keep nearby-node highlights following the dog as it moves.
+    private void OnDogNodeReached(TerrainNode node)
+    {
+        RefreshWalkableNodeMarkers(GetNeighbours(node, walkableOnly: true));
+    }
+
+    // Dijkstra's algorithm expands the lowest-cost node until it reaches the destination.
+    // Visualization yields between steps; disabling it lets the search finish immediately.
+    private IEnumerator PathSearch(TerrainNode startNode, TerrainNode destinationNode)
+    {
+        pathSearchResult = new List<TerrainNode>();
+        searchFrontierNodeKeys.Clear();
+        searchedNodeKeys.Clear();
+        searchPathNodeKeys.Clear();
+
+        if (nodes == null || !startNode.isWalkable || !destinationNode.isWalkable)
+            yield break;
+
+        bool visualizeSearch = visualizePathSearch;
+        if (!visualizeSearch)
+            RefreshWalkableNodeMarkers(new List<TerrainNode>());
+
+        int gridDepth = nodes.GetLength(1);
+        // Flatten each 2D grid coordinate into a dictionary key.
+        int startKey = startNode.x * gridDepth + startNode.z;
+        int destinationKey = destinationNode.x * gridDepth + destinationNode.z;
+        List<TerrainNode> frontier = new List<TerrainNode> { startNode };
+        Dictionary<int, float> pathCosts = new Dictionary<int, float> { [startKey] = 0f };
+        Dictionary<int, int> previousNodes = new Dictionary<int, int>();
+        if (visualizeSearch)
+            searchFrontierNodeKeys.Add(startKey);
+        System.Diagnostics.Stopwatch? searchTimer = visualizeSearch ? null : System.Diagnostics.Stopwatch.StartNew();
+        int expandedNodeCount = 0;
+
+        while (frontier.Count > 0)
+        {
+            // Pick the pending node with the smallest known travel cost.
+            int lowestCostIndex = 0;
+            int currentKey = frontier[0].x * gridDepth + frontier[0].z;
+            for (int i = 1; i < frontier.Count; i++)
             {
-                float distance = (destinationNode.worldPosition - neighbour.worldPosition).sqrMagnitude;
-                if (distance < closestDistance)
+                TerrainNode candidate = frontier[i];
+                int candidateKey = candidate.x * gridDepth + candidate.z;
+                if (pathCosts[candidateKey] < pathCosts[currentKey])
                 {
-                    closestDistance = distance;
-                    nextNode = neighbour;
+                    lowestCostIndex = i;
+                    currentKey = candidateKey;
                 }
             }
 
-            if (!nextNode.HasValue)
+            TerrainNode currentNode = frontier[lowestCostIndex];
+            frontier.RemoveAt(lowestCostIndex);
+            expandedNodeCount++;
+            if (visualizeSearch)
             {
-                Debug.LogWarning(
-                    $"[PATHFINDER] No closer walkable neighbour is available from ({current.x}, {current.z}) to ({destinationNode.x}, {destinationNode.z}).",
-                    this);
-                dogMovementRoutine = null;
-                yield break;
+                searchFrontierNodeKeys.Remove(currentKey);
+                searchedNodeKeys.Add(currentKey);
             }
 
-            Vector3 stepDestination = nextNode.Value.worldPosition;
-            while (AI_Dog != null && (AI_Dog.position - stepDestination).sqrMagnitude > 0.0001f)
+            if (currentKey == destinationKey)
             {
-                AI_Dog.position = Vector3.MoveTowards(
-                    AI_Dog.position,
-                    stepDestination,
-                    dogMoveSpeed * Time.deltaTime);
+                if (visualizeSearch)
+                {
+                    RefreshWalkableNodeMarkers(new List<TerrainNode>());
+                    yield return null;
+                }
+                break;
+            }
+
+            // Update neighbours when this route offers a cheaper way to reach them.
+            foreach (TerrainNode neighbour in GetNeighbours(currentNode, walkableOnly: true))
+            {
+                float stepCost = Vector3.Distance(currentNode.worldPosition, neighbour.worldPosition) * neighbour.movementCost;
+                if (float.IsNaN(stepCost) || float.IsInfinity(stepCost))
+                    continue;
+
+                int neighbourKey = neighbour.x * gridDepth + neighbour.z;
+                float newCost = pathCosts[currentKey] + stepCost;
+                if (pathCosts.TryGetValue(neighbourKey, out float existingCost) && newCost >= existingCost)
+                    continue;
+
+                pathCosts[neighbourKey] = newCost;
+                previousNodes[neighbourKey] = currentKey;
+                if (!frontier.Exists(node => node.x * gridDepth + node.z == neighbourKey))
+                    frontier.Add(neighbour);
+                if (visualizeSearch)
+                    searchFrontierNodeKeys.Add(neighbourKey);
+            }
+
+            if (visualizeSearch)
+            {
+                RefreshWalkableNodeMarkers(new List<TerrainNode>());
                 yield return null;
             }
+        }
 
-            if (AI_Dog == null)
+        if (pathCosts.ContainsKey(destinationKey))
+        {
+            // Follow parent links from the destination back to the start, then reverse.
+            int pathKey = destinationKey;
+            pathSearchResult.Add(nodes[pathKey / gridDepth, pathKey % gridDepth]);
+            if (visualizeSearch)
+                searchPathNodeKeys.Add(pathKey);
+            while (pathKey != startKey)
             {
-                dogMovementRoutine = null;
-                yield break;
+                pathKey = previousNodes[pathKey];
+                pathSearchResult.Add(nodes[pathKey / gridDepth, pathKey % gridDepth]);
+                if (visualizeSearch)
+                    searchPathNodeKeys.Add(pathKey);
             }
 
-            AI_Dog.position = stepDestination;
-            currentNode = nextNode;
-            RefreshWalkableNodeMarkers(GetNeighbours(currentNode.Value, walkableOnly: true));
+            pathSearchResult.Reverse();
         }
 
-        dogMovementRoutine = null;
-    }
-
-    // Create a fallback dog visual when no rendered model is assigned.
-    private void CreateDogVisual()
-    {
-        if (hasInitialisedDogVisual)
-            return;
-
-        if (AI_Dog == null)
-            AI_Dog = new GameObject("AI_Dog").transform;
-
-        if (AI_Dog.GetComponentInChildren<Renderer>(true) == null)
+        if (visualizeSearch)
         {
-            GameObject dogVisual = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            dogVisual.name = "AI_DogVisual";
-            dogVisual.transform.SetParent(AI_Dog, false);
-            dogVisual.transform.localPosition = Vector3.zero;
-            dogVisual.transform.localRotation = Quaternion.identity;
-            dogVisual.transform.localScale = Vector3.one * 2f;
-
-            Collider dogCollider = dogVisual.GetComponent<Collider>();
-            if (dogCollider != null)
-                dogCollider.enabled = false;
-
-            dogVisual.GetComponent<Renderer>().material.color = new Color(0.65f, 0.42f, 0.25f);
+            RefreshWalkableNodeMarkers(new List<TerrainNode>());
         }
-
-        hasInitialisedDogVisual = true;
+        else
+        {
+            searchTimer!.Stop();
+            UnityEngine.Debug.Log($"[PATHFINDER] Path search took {searchTimer.Elapsed.TotalMilliseconds:F3} ms and expanded {expandedNodeCount} nodes.", this);
+        }
     }
 
-    // Neighbour selection and walkable-marker highlighting
+    // Grid neighbours and marker visualization
     private List<TerrainNode> GetNeighbours(TerrainNode centreNode, bool walkableOnly = false)
     {
         List<TerrainNode> neighbours = new List<TerrainNode>(8);
@@ -426,7 +510,7 @@ public class Pathfinding : MonoBehaviour
         return neighbours;
     }
 
-    // Rebuild walkable markers to show the current neighbour distance rank.
+    // Rebuild markers, applying search-state colours before neighbour-rank colours.
     private void RefreshWalkableNodeMarkers(List<TerrainNode> neighbours)
     {
         if (nodes == null || terrainNodeMarkers == null || terrainNodeCubeMesh == null || terrainNodeBaseMaterial == null)
@@ -448,7 +532,8 @@ public class Pathfinding : MonoBehaviour
         for (int i = 0; i < neighbours.Count; i++)
             neighbourRanks[neighbours[i].x * gridDepth + neighbours[i].z] = i + 1;
 
-        List<CombineInstance>[] markerMeshes = new List<CombineInstance>[neighbours.Count + 1];
+        int searchStateStartIndex = neighbours.Count + 1;
+        List<CombineInstance>[] markerMeshes = new List<CombineInstance>[neighbours.Count + 4];
         for (int i = 0; i < markerMeshes.Length; i++)
             markerMeshes[i] = new List<CombineInstance>();
 
@@ -459,6 +544,14 @@ public class Pathfinding : MonoBehaviour
 
             int key = node.x * gridDepth + node.z;
             int markerGroupIndex = neighbourRanks.TryGetValue(key, out int rank) ? rank : 0;
+            // Search-state highlights take priority over the normal walkability colours.
+            if (searchPathNodeKeys.Contains(key))
+                markerGroupIndex = searchStateStartIndex + 2;
+            else if (searchFrontierNodeKeys.Contains(key))
+                markerGroupIndex = searchStateStartIndex + 1;
+            else if (searchedNodeKeys.Contains(key))
+                markerGroupIndex = searchStateStartIndex;
+
             markerMeshes[markerGroupIndex].Add(new CombineInstance
             {
                 mesh = terrainNodeCubeMesh,
@@ -474,12 +567,34 @@ public class Pathfinding : MonoBehaviour
             if (markerMeshes[i].Count == 0)
                 continue;
 
-            Color colour = i == 0
-                ? Color.yellow
-                : Color.Lerp(Color.green, Color.blue, (float)(i - 1) / Mathf.Max(1, neighbours.Count - 1));
+            Color colour;
+            string groupName;
+            if (i == searchStateStartIndex)
+            {
+                colour = new Color(1f, 0.35f, 0f);
+                groupName = "SearchExploredNodes";
+            }
+            else if (i == searchStateStartIndex + 1)
+            {
+                colour = Color.cyan;
+                groupName = "SearchFrontierNodes";
+            }
+            else if (i == searchStateStartIndex + 2)
+            {
+                colour = Color.magenta;
+                groupName = "SearchPathNodes";
+            }
+            else
+            {
+                colour = i == 0
+                    ? Color.yellow
+                    : Color.Lerp(Color.green, Color.blue, (float)(i - 1) / Mathf.Max(1, neighbours.Count - 1));
+                groupName = i == 0 ? "WalkableNodeMarkers" : $"NeighbourNodeMarkers_{i}";
+            }
+
             Mesh combinedMesh = new Mesh
             {
-                name = i == 0 ? "WalkableNodeMarkers" : $"NeighbourNodeMarkers_{i}",
+                name = groupName,
                 indexFormat = UnityEngine.Rendering.IndexFormat.UInt32
             };
             combinedMesh.CombineMeshes(markerMeshes[i].ToArray(), true, true);
