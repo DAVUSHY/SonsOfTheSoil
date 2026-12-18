@@ -7,7 +7,7 @@ using UnityEngine;
 public class DogController : MonoBehaviour
 {
     // Movement state and notification for the pathfinder's node markers.
-    private float moveSpeed = 4f;
+    private float moveSpeed = 0f;
     private bool hasInitialisedVisual;
     private Coroutine? movementRoutine;
 
@@ -49,18 +49,41 @@ public class DogController : MonoBehaviour
     {
         for (int i = 1; i < path.Count; i++)
         {
-            Vector3 stepDestination = path[i].worldPosition;
+            TerrainNode destinationNode = path[i];
+            Vector3 stepDestination = destinationNode.worldPosition;
+
+            // Higher movement costs reduce the dog's speed on this node.
+            float terrainSpeed = moveSpeed;
+            if (float.IsFinite(destinationNode.movementCost)
+                && destinationNode.movementCost > 0f)
+            {
+                terrainSpeed = moveSpeed * (1f - (moveSpeed * destinationNode.movementCost / 100f));
+            }
+
+            // Repeat until this node's position is reached.
             while ((transform.position - stepDestination).sqrMagnitude > 0.0001f)
             {
+                // Rotate toward the next position before and during movement.
+                Vector3 direction = stepDestination - transform.position;
+                if (direction.sqrMagnitude > 0.0001f)
+                {
+                    Quaternion targetRotation = Quaternion.LookRotation(direction.normalized, Vector3.up);
+                    transform.rotation = Quaternion.RotateTowards(
+                        transform.rotation,
+                        targetRotation,
+                        360f * Time.deltaTime);
+                }
+
                 transform.position = Vector3.MoveTowards(
                     transform.position,
                     stepDestination,
-                    moveSpeed * Time.deltaTime);
+                    terrainSpeed * Time.deltaTime);
                 yield return null;
             }
 
+            // Snap exactly onto the node and update nearby path markers.
             transform.position = stepDestination;
-            NodeReached?.Invoke(path[i]);
+            NodeReached?.Invoke(destinationNode);
         }
 
         movementRoutine = null;

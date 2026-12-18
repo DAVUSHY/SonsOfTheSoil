@@ -4,6 +4,13 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
+// Choose how the search prioritises frontier nodes.
+public enum PathSearchAlgorithm
+{
+    Dijkstra, // Uses only the exact cost from the start.
+    AStar     // Uses exact cost plus an estimate of the cost to the destination.
+}
+
 public class Pathfinder : MonoBehaviour
 {
     // Scene references and inspector settings
@@ -19,11 +26,15 @@ public class Pathfinder : MonoBehaviour
     [SerializeField, Min(0.01f)]
     private float terrainNodeMarkerSize = 0.25f;
 
+    // Controls every terrain and search marker in the scene.
     [SerializeField]
-    private bool visualizePathSearch;
+    private bool visualizeMarkers;
+
+    [SerializeField]
+    private PathSearchAlgorithm searchAlgorithm = PathSearchAlgorithm.Dijkstra;
 
     [SerializeField, Min(0.1f)]
-    private float dogMoveSpeed = 4f;
+    private float dogMoveSpeed = 7f;
 
     // Cached terrain data and runtime objects
     private TerrainNode[,]? nodes = null;
@@ -35,6 +46,7 @@ public class Pathfinder : MonoBehaviour
     private DogController? dogController;
     private Coroutine? pathSearchRoutine;
     private bool hasPlacedInitialDog;
+    private bool markersVisualState;
 
     // Search state is used to colour explored, pending, and final-path nodes.
     private readonly HashSet<int> searchFrontierNodeKeys = new HashSet<int>();
@@ -74,6 +86,22 @@ public class Pathfinder : MonoBehaviour
     private void Update()
     {
         UpdateTerrainNodeMarkers();
+
+        // The checkbox controls the whole marker hierarchy, including static nodes and search states.
+        if (terrainNodeMarkers != null)
+        {
+            terrainNodeMarkers.SetActive(visualizeMarkers);
+
+            if (markersVisualState != visualizeMarkers)
+            {
+                markersVisualState = visualizeMarkers;
+                if (visualizeMarkers)
+                    RefreshWalkableNodeMarkers(new List<TerrainNode>());
+            }
+        }
+
+        if (clickMarker != null)
+            clickMarker.SetActive(visualizeMarkers);
 
         if (Mouse.current == null || !Mouse.current.leftButton.wasPressedThisFrame)
             return;
@@ -127,7 +155,7 @@ public class Pathfinder : MonoBehaviour
             marker.GetComponent<Renderer>().material.color = colour;
         }
 
-        marker.SetActive(true);
+        marker.SetActive(visualizeMarkers);
         marker.transform.position = position;
         marker.transform.localScale = Vector3.one * size;
     }
@@ -170,6 +198,7 @@ public class Pathfinder : MonoBehaviour
             return null;
         }
 
+        // sqrMagnitude compares squared distances and avoids unnecessary square roots.
         foreach (TerrainNode node in nodes)
         {
             if (walkableOnly && !node.isWalkable)
@@ -198,6 +227,7 @@ public class Pathfinder : MonoBehaviour
 
         if (terrainNodeMarkers != null)
         {
+            terrainNodeMarkers.SetActive(visualizeMarkers);
             InitialiseDogStartPoint();
             return;
         }
@@ -207,6 +237,8 @@ public class Pathfinder : MonoBehaviour
         terrainNodeBaseMaterial = new Material(cubeTemplate.GetComponent<Renderer>().sharedMaterial);
 
         terrainNodeMarkers = new GameObject("TerrainNodeMarkers");
+        terrainNodeMarkers.SetActive(visualizeMarkers);
+        markersVisualState = visualizeMarkers;
         CreateNodeMarkerGroup(terrainNodeCubeMesh, terrainNodeBaseMaterial, false, Color.black, "BlockedNodeMarkers");
         RefreshWalkableNodeMarkers(new List<TerrainNode>());
 
@@ -355,7 +387,7 @@ public class Pathfinder : MonoBehaviour
         RefreshWalkableNodeMarkers(GetNeighbours(node, walkableOnly: true));
     }
 
-    // Dijkstra's algorithm expands the lowest-cost node until it reaches the destination.
+    // A* adds a destination heuristic to the node priority; Dijkstra uses only g-cost.
     // Visualization yields between steps; disabling it lets the search finish immediately.
     private IEnumerator PathSearch(TerrainNode startNode, TerrainNode destinationNode)
     {
@@ -367,15 +399,18 @@ public class Pathfinder : MonoBehaviour
         if (nodes == null || !startNode.isWalkable || !destinationNode.isWalkable)
             yield break;
 
-        bool visualizeSearch = visualizePathSearch;
+        bool visualizeSearch = visualizeMarkers;
         if (!visualizeSearch)
             RefreshWalkableNodeMarkers(new List<TerrainNode>());
 
         int gridDepth = nodes.GetLength(1);
-        // Flatten each 2D grid coordinate into a dictionary key.
+        // Flatten a 2D coordinate, such as (x, z), into one dictionary key.
         int startKey = startNode.x * gridDepth + startNode.z;
         int destinationKey = destinationNode.x * gridDepth + destinationNode.z;
+        // Frontier contains nodes waiting to be expanded.
         List<TerrainNode> frontier = new List<TerrainNode> { startNode };
+
+        // Store the cheapest known cost and the node used to reach each key.
         Dictionary<int, float> pathCosts = new Dictionary<int, float> { [startKey] = 0f };
         Dictionary<int, int> previousNodes = new Dictionary<int, int>();
         if (visualizeSearch)
@@ -385,17 +420,28 @@ public class Pathfinder : MonoBehaviour
 
         while (frontier.Count > 0)
         {
-            // Pick the pending node with the smallest known travel cost.
+            // Pick the pending node with the lowest priority for the selected algorithm.
             int lowestCostIndex = 0;
             int currentKey = frontier[0].x * gridDepth + frontier[0].z;
+            float currentPriority = GetSearchPriority(
+                frontier[0],
+                pathCosts[currentKey],
+                destinationNode);
+
             for (int i = 1; i < frontier.Count; i++)
             {
                 TerrainNode candidate = frontier[i];
                 int candidateKey = candidate.x * gridDepth + candidate.z;
-                if (pathCosts[candidateKey] < pathCosts[currentKey])
+                float candidatePriority = GetSearchPriority(
+                    candidate,
+                    pathCosts[candidateKey],
+                    destinationNode);
+
+                if (candidatePriority < currentPriority)
                 {
                     lowestCostIndex = i;
                     currentKey = candidateKey;
+                    currentPriority = candidatePriority;
                 }
             }
 
@@ -418,18 +464,23 @@ public class Pathfinder : MonoBehaviour
                 break;
             }
 
-            // Update neighbours when this route offers a cheaper way to reach them.
+            // Test every walkable neighbour for a cheaper route from the start.
             foreach (TerrainNode neighbour in GetNeighbours(currentNode, walkableOnly: true))
             {
+                // Multiply distance by terrain difficulty: higher costs move the dog slower.
                 float stepCost = Vector3.Distance(currentNode.worldPosition, neighbour.worldPosition) * neighbour.movementCost;
                 if (float.IsNaN(stepCost) || float.IsInfinity(stepCost))
                     continue;
 
                 int neighbourKey = neighbour.x * gridDepth + neighbour.z;
+                // g-cost is the exact cost from the start through the current node.
                 float newCost = pathCosts[currentKey] + stepCost;
+
+                // Keep the neighbour's existing route unless this route is cheaper.
                 if (pathCosts.TryGetValue(neighbourKey, out float existingCost) && newCost >= existingCost)
                     continue;
 
+                // Save the improved cost and remember where the route came from.
                 pathCosts[neighbourKey] = newCost;
                 previousNodes[neighbourKey] = currentKey;
                 if (!frontier.Exists(node => node.x * gridDepth + node.z == neighbourKey))
@@ -474,6 +525,18 @@ public class Pathfinder : MonoBehaviour
         }
     }
 
+    // Dijkstra uses only g-cost; A* adds an estimate of the remaining route cost.
+    private float GetSearchPriority(
+        TerrainNode node,
+        float pathCost,
+        TerrainNode destinationNode)
+    {
+        if (searchAlgorithm == PathSearchAlgorithm.AStar)
+            return pathCost + Vector3.Distance(node.worldPosition, destinationNode.worldPosition);
+
+        return pathCost;
+    }
+
     // Grid neighbours and marker visualization
     private List<TerrainNode> GetNeighbours(TerrainNode centreNode, bool walkableOnly = false)
     {
@@ -484,6 +547,7 @@ public class Pathfinder : MonoBehaviour
             return neighbours;
         }
 
+        // Check all eight surrounding grid positions.
         for (int xOffset = -1; xOffset <= 1; xOffset++)
         {
             for (int zOffset = -1; zOffset <= 1; zOffset++)
@@ -522,6 +586,15 @@ public class Pathfinder : MonoBehaviour
             Destroy(markerMesh);
         foreach (Material markerMaterial in walkableMarkerMaterials)
             Destroy(markerMaterial);
+
+        terrainNodeMarkers.SetActive(visualizeMarkers);
+        if (!visualizeMarkers)
+        {
+            walkableMarkerGroups.Clear();
+            walkableMarkerMeshes.Clear();
+            walkableMarkerMaterials.Clear();
+            return;
+        }
 
         walkableMarkerGroups.Clear();
         walkableMarkerMeshes.Clear();
