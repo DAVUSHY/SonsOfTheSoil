@@ -106,8 +106,8 @@ public class MeshGenerator : MonoBehaviour
     [Header("Movement Costs")]
     // Cost of entering each terrain type when pathfinding scores a route.
     [Min(1f)] public float grassCost = 1f;
-    [Min(1f)] public float longGrassCost = 3f;
-    [Min(1f)] public float waterCost = 5f;
+    [Min(1f)] public float longGrassCost = 5f;
+    [Min(1f)] public float waterCost = 10f;
 
     // Stores one navigation node per vertex, indexed by X and Z.
     private TerrainNode[,] terrainNodes;
