@@ -1,25 +1,22 @@
 using UnityEngine;
-#if ENABLE_INPUT_SYSTEM
-using UnityEngine.InputSystem;
-#endif
 
 public class FollowMouseXZ : MonoBehaviour
 {
-    [SerializeField] private FlockSettings settings;
+    [SerializeField] FlockSettings settings;
 
-    [Tooltip("Camera used to project the mouse. Leave empty to use Camera.main.")]
-    [SerializeField] private Camera cam;
+    [Tooltip("Camera used to project the mouse. If empty defaults to Camera.main.")]
+    [SerializeField] Camera cam;
 
-    [Tooltip("Height of the plane the object moves on. Uses the object's starting Y if left unticked.")]
-    [SerializeField] private bool useCustomHeight = false;
-    [SerializeField] private float planeHeight = 0f;
+    [Tooltip("Height of the plane the object moves on. Uses the objects starting Y if left unticked.")]
+    [SerializeField] bool useCustomHeight = false;
+    [SerializeField] float planeHeight = 0f;
 
-    [Tooltip("How quickly the object catches up to the mouse. 0 = snap instantly.")]
-    [SerializeField] private float smoothSpeed = 10f;
+    [Tooltip("How quickly the object catches up to the mouse. 0 isinstant.")]
+    [SerializeField] float smoothSpeed = 10f;
 
     [Header("Flee On Click")]
-    [SerializeField] private float fleeWeight = 6f;
-    [SerializeField] private float fleeDuration = 2f;
+    [SerializeField] float fleeWeight = 6f;
+    [SerializeField] float fleeDuration = 2f;
 
     private Plane movePlane;
     private float fleeTimer;
@@ -40,7 +37,6 @@ public class FollowMouseXZ : MonoBehaviour
 
         bool hasPoint = TryGetMouseWorldPoint(out Vector3 mousePoint);
 
-        // Left click: snap to the click point and start fleeing
         if (hasPoint && LeftClickPressed())
         {
             transform.position = mousePoint;
@@ -50,24 +46,21 @@ public class FollowMouseXZ : MonoBehaviour
 
         if (fleeTimer > 0f)
         {
-            // Hold position at the click point while fleeing
             fleeTimer -= Time.deltaTime;
             if (fleeTimer <= 0f) SetFlee(0f);
             return;
         }
 
-        // Normal mouse following
+        // Normal mouse following    
         if (hasPoint)
         {
-            transform.position = smoothSpeed <= 0f
-                ? mousePoint
-                : Vector3.Lerp(transform.position, mousePoint, 1f - Mathf.Exp(-smoothSpeed * Time.deltaTime));
+            transform.position = smoothSpeed <= 0f ? mousePoint : Vector3.Lerp(transform.position, mousePoint, 1f - Mathf.Exp(-smoothSpeed * Time.deltaTime));
         }
     }
 
     private void OnDisable()
     {
-        // Make sure flee doesn't get stuck on if this object is disabled mid-flee
+        // Ensure that flee not left maxed out if the dog is disabled 
         fleeTimer = 0f;
         SetFlee(0f);
     }
@@ -91,19 +84,11 @@ public class FollowMouseXZ : MonoBehaviour
 
     private Vector2 GetMousePosition()
     {
-#if ENABLE_INPUT_SYSTEM
-        return Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
-#else
         return Input.mousePosition;
-#endif
     }
 
     private bool LeftClickPressed()
     {
-#if ENABLE_INPUT_SYSTEM
-        return Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
-#else
         return Input.GetMouseButtonDown(0);
-#endif
     }
 }

@@ -1,6 +1,11 @@
 using TMPro;
 using UnityEngine;
 
+// Jack Adams to marker: Any script with this warning at the start was taken from a previous unity project
+// and repurposed for the sake of me and my team having a playable game
+// As the main menu, scoring and sceneloading etc etc isnt part of the goal of the project and we needed more time 
+// to work on our respective algorithms I have taken these and adjusted them for this projects needs. Thanks.
+
 // In game score display
 // just needs to be put on a Canvas, drag in TextMeshPro texts (any can be left empty).
 public class ScoreHUD : MonoBehaviour
@@ -8,8 +13,10 @@ public class ScoreHUD : MonoBehaviour
     [SerializeField] private TMP_Text scoreText;
     [SerializeField] private TMP_Text streakText;
     [SerializeField] private TMP_Text lastGainText; // optional "+600 (x1.5)" popup
+    [SerializeField] private TMP_Text roundTimerText;
 
     private ScoreManager sm;
+    [SerializeField] private RoundManager rm;
 
     // Start, not OnEnable, so ScoreManager.Awake has definitely run.
     private void Start()
@@ -21,10 +28,25 @@ public class ScoreHUD : MonoBehaviour
             return;
         }
 
+        if (rm == null) rm = FindFirstObjectByType<RoundManager>();
+
+        if (rm != null)
+        {
+            roundTimerText.text = $"Time Remaining: {Mathf.CeilToInt(rm.TimeLeft)}";
+        }
+
         sm.OnChanged += Refresh;
         sm.OnGoalScored += ShowGain;
         if (lastGainText) lastGainText.text = "";
         Refresh();
+    }
+
+    private void Update()
+    {
+        if (rm != null && roundTimerText != null)
+        {
+            roundTimerText.text = $"Time Remaining: {Mathf.CeilToInt(rm.TimeLeft)}";
+        }
     }
 
     private void OnDestroy()

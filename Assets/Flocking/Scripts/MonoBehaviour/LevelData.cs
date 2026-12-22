@@ -1,7 +1,7 @@
 using UnityEngine;
 
 // Are where the loose flock is currently working in
-// sheep and the flock manager read this with only the round manager writing!
+// sheep and the flock manager read this with only the round manager and CanyonPenChain writing!
 public class LevelData : MonoBehaviour
 {
     [Tooltip("World space, x/z used. The field the flock starts in. Replaced each time a stage begins.")] 

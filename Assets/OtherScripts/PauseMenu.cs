@@ -2,6 +2,10 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
+// Jack Adams to marker: Any script with this warning at the start was taken from a previous unity project
+// and repurposed for the sake of me and my team having a playable game
+// As the main menu, scoring and sceneloading etc etc isnt part of the goal of the project and we needed more time 
+// to work on our respective algorithms I have taken these and adjusted them for this projects needs. Thanks.
 public class PauseMenu : MonoBehaviour
 {
     [SerializeField] private GameObject pausePanel;
@@ -19,6 +23,8 @@ public class PauseMenu : MonoBehaviour
 
     private void Update()
     {
+        // stops escape unpause from happening whilst the rewards popup is on the screen 
+        if (RunSession.PopupOpen) return;
         Keyboard kb = Keyboard.current;
         if (kb != null && kb[pauseKey].wasPressedThisFrame)
             TogglePause();
@@ -31,12 +37,14 @@ public class PauseMenu : MonoBehaviour
     public void Restart()
     {
         SetPaused(false);
+        RunState.Clear();
         SceneManager.LoadScene(SceneManager.GetActiveScene().name);
     }
 
     public void ReturnToMainMenu()
     {
         SetPaused(false);
+        RunState.Clear();
         SceneManager.LoadScene(mainMenuSceneName);
     }
 

@@ -7,8 +7,8 @@ public struct LevelStage
     public Pen pen; // goal
 }
 
-// Where stages come from. RoundManager asks for one at a time and never looks ahead,
-// so a generator can build each section at the moment it is needed.
+// RoundManager asks for one at a time to give a generator a chance to build the next sections of the canyon
+// when we need it to
 
 // Source of stages for a run the round manager ask for one at a time
 // should fit with the PCG
@@ -19,4 +19,6 @@ public abstract class StageSource : MonoBehaviour
     // when previous.pen is null and previous.field is the starting field
     // Return false when there is nothing left ending the run
     public abstract bool TryGetNext(int index, LevelStage previous, out LevelStage next);
+
+    public virtual bool IsReady => true;
 }

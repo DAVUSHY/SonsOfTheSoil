@@ -2,8 +2,8 @@ using System.Collections.Generic;
 using UnityEngine;
 using FlockingTypes;
 
-// No Update here, since the flock manager calls ComputeSteering and Apply in a controlled order
-// This is important because the flocking rules are read-only in pass 1, and the sheep must all see the same state of the flock when computing their steering.
+// I have removed the update from the agent instead having the flock manager handling ComputeSteering and Apply in a controlled order 
+// This is important because the flocking rules are read only in pass 1, and the sheep must all see the same state of the flock when computing their steering 
 public class SheepAgent : MonoBehaviour
 {
     [SerializeField] float bodyRadius = 0.4f;  // size for the obstacle sphere cast
@@ -11,34 +11,37 @@ public class SheepAgent : MonoBehaviour
 
     public FlockSettings Settings { get; private set; }
     public Vector3 Velocity { get; private set; }
-    public SheepState State { get; private set; } 
+    public SheepState State { get; private set; }
     public float Stress => stress;
-    public Vector3 PendingSteer { get; set; }    // written in pass 1, applied in pass 2
+    public Vector3 PendingSteer { get; set; }    // written to in pass 1 then applied in pass 2
+
+    TerrainQuery terrain; // optional if this field is null it will default to flat plane behaviour 
 
     float timeInState;
-    float stress;   
+    float stress;
     float speedJitter = 1f;
-    Vector3 wanderTarget; 
+    Vector3 wanderTarget;
     System.Random rng;
 
     float lastDogDistance = float.MaxValue;
     Vector3 lastDogDirection;
-    int runningNeighbours; 
+    int runningNeighbours;
     float lastDistanceToCentre;
 
-    public Pen Pen { get; private set; } // set on entry cleared on exit
-    public void EnterPen(Pen p) => Pen = p;     
-    public void LeavePen() => Pen = null;   
+    public Pen Pen { get; private set; } // set on entry cleared on exit  
+    public void EnterPen(Pen p) => Pen = p;
+    public void LeavePen() => Pen = null;
 
-    public void Init(FlockSettings s, int seed, float jitter)
+    public void Init(FlockSettings s, int seed, float jitter, TerrainQuery terrainQuery)
     {
+        terrain = terrainQuery;
         Settings = s;
         rng = new System.Random(seed);
         speedJitter = jitter;
         State = SheepState.Graze;
         timeInState = 0f;
         stress = 0f;
-        Velocity = Vector3.zero; 
+        Velocity = Vector3.zero;
         float a = (float)(rng.NextDouble() * 2.0 * System.Math.PI);
         wanderTarget = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
     }
@@ -50,7 +53,8 @@ public class SheepAgent : MonoBehaviour
         StateMovement m = Settings.ForState(State);
         RulesWeights w = Settings.weights;
         Vector3 pos = transform.position;
-        Vector3 centre = Pen != null ? Pen.Centre : ctx.flock.centre;  // if in a pen, use the pen centre for cohesion and rejoining! 
+        // if in a pen, use the pen centre for cohesion and rejoining! 
+        Vector3 centre = Pen != null ? Pen.Centre : ctx.flock.centre;
         Vector3 toDog = FlockMath.Flat(ctx.dogPos - pos);
 
         lastDogDistance = toDog.magnitude;
@@ -61,23 +65,25 @@ public class SheepAgent : MonoBehaviour
         foreach (SheepAgent n in ctx.neighbours)
             if (n.State == SheepState.Run) runningNeighbours++;
 
-        Vector3 steer = Vector3.zero; 
+        Vector3 steer = Vector3.zero;
         steer += Norm(Separation(ctx.neighbours, pos, w.separationRadius), m) * w.separation;
         steer += Norm(Alignment(ctx.neighbours, m), m) * (w.alignment * m.alignmentScale);
 
         steer += Norm(Cohesion(ctx.neighbours, centre, pos, m), m) * (w.cohesion * m.cohesionScale);
 
-        if (lastDogDistance < FlightRadius())   
+        if (lastDogDistance < FlightRadius())
             steer += Norm(ToSteer(pos - ctx.dogPos, m), m) * w.flee;
 
         if (State == SheepState.Graze)
             steer += Norm(Wander(ctx.dt, m), m) * m.wanderStrength;
 
         steer += Norm(Containment(ctx.level, pos, w, m), m) * w.containment;
+        //steer += TerrainContainment(pos, w, m) * w.terrainWalls;    
+        steer = SlideAlongWalls(steer, pos, w);
 
-        Vector3 avoid = ObstacleAvoidance(ctx.level, pos, w); 
+        Vector3 avoid = ObstacleAvoidance(ctx.level, pos, w);
         if (avoid.sqrMagnitude > 0f)
-            steer = avoid.normalized * w.obstacle;     // priority: fences win over the flock
+            steer = avoid.normalized * w.obstacle;     // fences have priority over the flock because otherwise they can walk through walls 
 
         steer.y = 0f;
         return steer;
@@ -92,7 +98,7 @@ public class SheepAgent : MonoBehaviour
             float d = offset.magnitude;
             if (d > 0f && d < radius) push += (offset / d) * (radius / d - 1f);
         }
-        return Vector3.ClampMagnitude(push, 3f); 
+        return Vector3.ClampMagnitude(push, 3f);
     }
 
     Vector3 Alignment(List<SheepAgent> neighbours, StateMovement m)
@@ -117,9 +123,9 @@ public class SheepAgent : MonoBehaviour
 
     Vector3 Wander(float dt, StateMovement m)
     {
-        float a = (float)(rng.NextDouble() * 2.0 *System.Math.PI);
-        float r = Mathf.Sqrt((float)rng.NextDouble()); 
-        Vector3 nudge = new Vector3(Mathf.Cos(a) * r,  0f, Mathf.Sin(a) * r);
+        float a = (float)(rng.NextDouble() * 2.0 * System.Math.PI);
+        float r = Mathf.Sqrt((float)rng.NextDouble());
+        Vector3 nudge = new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
         // sqrt(dt) since a random walk scaled by dt drifts more and more as time goes on, but its best if the wander to be independent of frame rate
         wanderTarget = (wanderTarget + nudge * m.wanderRate * Mathf.Sqrt(dt)).normalized;
         return ToSteer(FlockMath.Flat(transform.forward) * 2f + wanderTarget, m);
@@ -134,8 +140,65 @@ public class SheepAgent : MonoBehaviour
 
         if (level == null) return Vector3.zero;
         Bounds field = level.Field;
-        if (FlockMath.ContainsXZ(field, predicted)) return Vector3.zero; 
-        return ToSteer(field.center- pos, m);
+        if (FlockMath.ContainsXZ(field, predicted)) return Vector3.zero;
+
+        // Push straight back across the nearest edge rather than towards the centre,
+        // which in a winding canyon can be on the other side of a rock wall    
+        Vector3 inside = field.ClosestPoint(new Vector3(predicted.x, field.center.y, predicted.z));
+        return ToSteer(inside - predicted, m);
+    }
+
+    // Pushes away from canyon walls before the sheep gets there 
+    // It samples where the sheep is about to be, so it can turn  early 
+    Vector3 TerrainContainment(Vector3 pos, RulesWeights w, StateMovement m)
+    {
+        if (terrain == null || !terrain.Ready) return Vector3.zero;
+
+        Vector3 predicted = pos + Velocity * w.containmentLookAhead;
+        if (!terrain.WallPush(predicted, w.wallMargin, out Vector3 away, out float strength))
+            return Vector3.zero;
+
+        return Norm(ToSteer(away, m), m) * strength;
+    }
+
+    // when near a wall, drop the part of the steering that points into it, pushing out
+    // Flee or cohesion when at a rock makes them run along it and round the bend
+    // whereas before the sheep just ran into them and could get stuck
+    Vector3 SlideAlongWalls(Vector3 steer, Vector3 pos, RulesWeights w)
+    {
+        if (terrain == null || !terrain.Ready) return steer;
+
+        Vector3 predicted = pos + Velocity * w.containmentLookAhead;
+        if (!terrain.WallPush(predicted, w.wallMargin, out Vector3 away, out float strength))
+            return steer;
+
+        float into = Vector3.Dot(steer, away);
+        if (into < 0f) steer -= away * (into * strength);
+
+        return steer + away * (w.terrainWalls * strength);
+    }
+
+    // has a limit for when the dog or the crowd overpowers steering
+    // The step slides along the wall instead of stoppingto prevent old bugs where the sheep would pile up
+    Vector3 KeepOnWalkable(Vector3 from, Vector3 to)
+    {
+        // If Already off the floor? Let the wall push bring it back 
+        if (terrain.IsWalkable(to) || !terrain.IsWalkable(from)) return to;
+
+        if (terrain.WallPush(to, 1f, out Vector3 n, out _))
+        {
+            Vector3 step = to - from;
+            float stepIn = Vector3.Dot(step, n);
+            if (stepIn < 0f) step -= n * stepIn;
+
+            float velIn = Vector3.Dot(Velocity, n);
+            if (velIn < 0f) Velocity -= n * velIn;
+
+            Vector3 slid = from + step;
+            if (terrain.IsWalkable(slid)) return slid;
+        }
+
+        return from;
     }
 
     Vector3 ObstacleAvoidance(LevelData level, Vector3 pos, RulesWeights w)
@@ -153,8 +216,8 @@ public class SheepAgent : MonoBehaviour
         return away;
     }
 
-    // Reynolds: desired velocity minus current
-    // Jitter scales the desired speed so it works both ways.
+    // Reynolds: desired velocity minus current 
+    // Jitter scales the desired speed so it works both ways 
     Vector3 ToSteer(Vector3 direction, StateMovement m)
     {
         direction.y = 0f;
@@ -163,8 +226,8 @@ public class SheepAgent : MonoBehaviour
         return direction.normalized * (m.maxSpeed * speedJitter) - Velocity;
     }
 
-    // The design's NORM, changed: scale by max speed and cap at 1 rather than normalise.
-    // As I found that normalising a tiny vector to 1 can cause a jittery behaviour, which is not what I want.
+    // Found that normalising small vectors to 1 can cause jittery behaviour
+    // Went for scaling by max speed and capping at 1 and has proven stable without much jitter if any 
     Vector3 Norm(Vector3 v, StateMovement m) =>
         Vector3.ClampMagnitude(v / Mathf.Max(m.maxSpeed, 0.01f), 1f);
 
@@ -176,13 +239,20 @@ public class SheepAgent : MonoBehaviour
     public void Apply(Vector3 steer, float dt)
     {
         StateMovement m = Settings.ForState(State);
+        bool onTerrain = terrain != null && terrain.Ready;
+
+        // like our dog the sheep will be affected by long grass and water 
+        float ground = onTerrain ? terrain.SpeedMultiplier(transform.position, Settings.weights.terrainCostInfluence) : 1f;
 
         Vector3 force = Vector3.ClampMagnitude(steer, m.maxForce);
-        Vector3 v = Vector3.ClampMagnitude(Velocity + force * dt, m.maxSpeed * speedJitter);
+        Vector3 v = Vector3.ClampMagnitude(Velocity + force * dt, m.maxSpeed * speedJitter * ground);
         v.y = 0f;
         Velocity = v;
 
         Vector3 p = transform.position + Velocity * dt;
+
+        if (onTerrain)
+            p.y = KeepOnWalkable(transform.position, p).y;
 
         if (Pen != null)
         {
@@ -193,10 +263,15 @@ public class SheepAgent : MonoBehaviour
             {
                 Vector3 n = back.normalized;
                 float outward = Vector3.Dot(Velocity, n); // negative = heading out     
-                if (outward < 0f) Velocity -= n * outward; // keep only the slide along the edge 
+                if (outward < 0f) Velocity -= n * outward; // keep the slide along the edge 
                 p = inside;
             }
         }
+
+        // to folow terrain, this includes the lake beds which ive found to look quite good when they move through it
+        // Shame about the nature of our camera not being able to show it very well
+        if (onTerrain)
+            p.y = terrain.GroundY(p);
 
         transform.position = p;
 
@@ -233,7 +308,7 @@ public class SheepAgent : MonoBehaviour
 
         if (lastDogDistance < FlightRadius())
         {
-            next = SheepState.Run;  // the dog skips the timer, with it being the players interface with the game, I don't want it to feel unresponsive
+            next = SheepState.Run;  // the dog skips the timer, with it being the players interface with the game, I dont want the same responsiveness issues as flock 2009
         }
         else if (timeInState >= t.minTimeInState)
         {
@@ -243,22 +318,22 @@ public class SheepAgent : MonoBehaviour
             if (State != SheepState.Run && Chance(runChance))
                 next = SheepState.Run; // Ginelli: running spreads 
             else if (State == SheepState.Run && stress < d.calmStress)
-                next = SheepState.Walk; 
-            else if (State == SheepState.Walk && stress < d.calmStress  
+                next = SheepState.Walk;
+            else if (State == SheepState.Walk && stress < d.calmStress
                      && lastDistanceToCentre <= t.rejoinDistance
                      && Chance(t.walkToGrazeChancePerSec * dt))
                 next = SheepState.Graze;
             else if (State == SheepState.Graze
-                     && (lastDistanceToCentre > t.rejoinDistance || Chance(t.grazeToWalkChancePerSec * dt))) 
+                     && (lastDistanceToCentre > t.rejoinDistance || Chance(t.grazeToWalkChancePerSec * dt)))
                 next = SheepState.Walk;
         }
-         
+
         if (next != State) { State = next; timeInState = 0f; }
     }
 
-    bool Chance(float p) => rng.NextDouble() < p;   // own seeded rng, so loop order doesn't matter 
+    bool Chance(float p) => rng.NextDouble() < p;
 
-    void OnDrawGizmosSelected() 
+    void OnDrawGizmosSelected()
     {
         if (Settings == null) return;
         Vector3 p = transform.position;

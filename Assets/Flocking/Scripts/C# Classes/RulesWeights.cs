@@ -12,6 +12,11 @@ public class RulesWeights
     [Range(0f, 10f)] public float flee = 3f;
     [Range(0f, 10f)] public float obstacle = 4f; 
     [Range(0f, 10f)] public float containment = 2f;
-    [Min(0f)] public float lookAheadDistance = 2f;  // obstacle sphere cast length (in metres)
+    [Min(0f)] public float lookAheadDistance = 2f;  // obstacle sphere cast length (in meterss)
     [Min(0f)] public float containmentLookAhead = 1f;
+
+    [Header("Terrain")]
+    [Range(0f, 10f)] public float terrainWalls = 4f;  // push away from canyon walls
+    [Min(0.1f)] public float wallMargin = 3f;  // distance from a wall where the push starts
+    [Range(0f, 1f)] public float terrainCostInfluence = 0.5f;  // 0 = ignore terrain cost, 1 = speed / full cost
 }

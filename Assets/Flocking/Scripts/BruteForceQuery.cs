@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// now takes the whole settings asset so it can read the separation radius  
 public class BruteForceQuery : INeighbourQuery
 {
     readonly FlockSettings settings;

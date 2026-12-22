@@ -1,9 +1,14 @@
 using System;
 using UnityEngine;
 
+// Jack Adams to marker: Any script with this warning at the start was taken from a previous unity project
+// and repurposed for the sake of me and my team having a playable game
+// As the main menu, scoring and sceneloading etc etc isnt part of the goal of the project and we needed more time 
+// to work on our respective algorithms I have taken these and adjusted them for this projects needs. Thanks.
+
 // SETUP
 // Add script to empty "ScoreManager" object    
- 
+
 // call it like this:
 // scoreManager.Instance.RegisterGoal(agentsThatReachedIt); 0 agents counts as a miss and breaks the streak
 // scoremanager.Instance.BreakStreak(); e.g. on a timeout or failed goal
@@ -45,6 +50,19 @@ public class ScoreManager : MonoBehaviour
             return;
         }
         Instance = this;
+
+        // between each canyon the scene is reloaded so this below means that score and streak and pass between canyons 
+        // RunSession calls ResetRun() at the start of each fresh run 
+        transform.SetParent(null);
+        DontDestroyOnLoad(gameObject);
+    }
+
+    // used for cashing in sheep so doesnt get influenced by streak 
+    public void AddBonus(int points)
+    {
+        if (points <= 0) return;
+        Score += points;
+        OnChanged?.Invoke();
     }
 
     private void OnDestroy()

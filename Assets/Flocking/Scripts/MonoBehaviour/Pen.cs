@@ -8,7 +8,6 @@ public class Pen : MonoBehaviour
     [SerializeField] Collider area; //  a trigger collider covering the inside of the pen
     [SerializeField] GameObject entryGate; // active = shut
     [SerializeField] GameObject exitGate;
-    [Tooltip("World space. Where sheep may roam while this pen is the target. Must also cover the previous pen, since that's where they start.")]
     public Bounds fieldBounds = new Bounds(Vector3.zero, new Vector3(80f, 1f, 80f));
 
     readonly List<SheepAgent> penned = new List<SheepAgent>();
@@ -17,7 +16,7 @@ public class Pen : MonoBehaviour
     public bool AcceptingSheep { get; private set; }
     public Vector3 Centre => area.bounds.center;
 
-    public event Action<SheepAgent> OnSheepEntered;   // fires once per sheep -> counter, bleat, etc.
+    public event Action<SheepAgent> OnSheepEntered;   // fires once per sheep 
 
     void Awake()
     {
@@ -46,7 +45,8 @@ public class Pen : MonoBehaviour
         penned.Clear();
     }
 
-    // called by the FlockManager after each sheep moves. Only ever succeeds once per sheep.
+    // called by the FlockManager after each sheep moves
+    // succeeds once per sheep
     public bool TryAdmit(SheepAgent s)
     {
         if (!AcceptingSheep || s.Pen != null || !Contains(s.transform.position)) return false;
@@ -59,7 +59,7 @@ public class Pen : MonoBehaviour
     public bool Contains(Vector3 p)
     {
         p.y = area.bounds.center.y;
-        return (area.ClosestPoint(p) - p).sqrMagnitude < 1e-6f;   // returns p itself when p is inside
+        return (area.ClosestPoint(p) - p).sqrMagnitude < 1e-6f;   // returns p  when p is inside
     }
 
     public Vector3 ClampInside(Vector3 p)

@@ -9,7 +9,7 @@ public class FlockManager : MonoBehaviour
     [Tooltip("Optional. Leave empty until the dog exists, or drag any Transform in to test.")]
     [SerializeField] Transform dog;
     [SerializeField] ScoreManager scoreManager; // optional, for scoring when sheep enter the pen
-    [SerializeField] FlockMetrics metrics; // optional
+    [SerializeField] FlockMetrics metrics; // optional, was never finished
     [SerializeField] FlockState state; // serialised to allow for tracking in the inspector
 
     public FlockSettings Settings => settings; 
@@ -41,14 +41,14 @@ public class FlockManager : MonoBehaviour
         stopwatch.Restart();
 
         if (query == null || activeMode != settings.perception.mode)
-            SelectQuery(settings.perception.mode);           // lets you switch mode at runtime 
+            SelectQuery(settings.perception.mode);  
 
         query.Rebuild(sheep);
         state = ComputeFlockState();
         Vector3 dogPos = dog != null ? dog.position : NoDog;
 
         // Pass 1
-        // every sheep decides from the same snapshot of positions
+        // every sheep decides from the same snapshot of positions 
         for (int i = 0; i < sheep.Count; i++)
         {
             query.Find(sheep[i], neighbours);
@@ -69,7 +69,7 @@ public class FlockManager : MonoBehaviour
         for (int i = 0; i < sheep.Count; i++)
         {
             sheep[i].Apply(sheep[i].PendingSteer, dt);
-            if (pen != null) pen.TryAdmit(sheep[i]);   // no-op unless the pen is open and this sheep isn't penned yet
+            if (pen != null) pen.TryAdmit(sheep[i]); 
         }
 
 
