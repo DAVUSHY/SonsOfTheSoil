@@ -43,6 +43,13 @@ public class ScoreHUD : MonoBehaviour
 
     private void Update()
     {
+        // If the popup is open we dont want any of the during play
+        // hud elements on the screen 
+        if (RunSession.PopupOpen)
+            ToggleHud(false);
+        else
+            ToggleHud(true);
+
         if (rm != null && roundTimerText != null)
         {
             roundTimerText.text = $"Time Remaining: {Mathf.CeilToInt(rm.TimeLeft)}";
@@ -69,5 +76,25 @@ public class ScoreHUD : MonoBehaviour
         if (!lastGainText) return;
         lastGainText.text = multiplier > 1f ? $"+{points}  (x{multiplier:0.##})" : $"+{points}";
         // SLOT: animate / fade this out, play a sound, etc.
+    }
+
+    //[SerializeField] private TMP_Text scoreText;
+    //[SerializeField] private TMP_Text streakText;
+    //[SerializeField] private TMP_Text lastGainText; // optional "+600 (x1.5)" popup
+    //[SerializeField] private TMP_Text roundTimerText;
+
+    private void ToggleHud(bool enabled)
+    {
+        if (scoreText)
+            scoreText.enabled = enabled;
+
+        if (streakText)
+            streakText.enabled = enabled;
+
+        if (lastGainText)
+            lastGainText.enabled = enabled;
+
+        if (roundTimerText)
+            roundTimerText.enabled = enabled;
     }
 }

@@ -708,7 +708,7 @@ MonoBehaviour:
   rounds: {fileID: 887776928}
   flock: {fileID: 159138242}
   spawner: {fileID: 658189767}
-  startingTime: 180
+  startingTime: 10
   shrinkPercent: 15
   cashInPerSheep: 250
   logScoreOnFail: 1
@@ -2671,7 +2671,7 @@ MonoBehaviour:
   streakText: {fileID: 1254936176}
   lastGainText: {fileID: 5514937}
   roundTimerText: {fileID: 101928216}
-  rm: {fileID: 0}
+  rm: {fileID: 887776928}
 --- !u!114 &1948484451
 MonoBehaviour:
   m_ObjectHideFlags: 0
